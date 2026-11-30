@@ -534,7 +534,7 @@
   global.COUNTRY_MAP = COUNTRY_MAP;
   global.COURSE_DEFINITIONS = COURSE_DEFINITIONS;
 
-  global.CountryHelper = {
+  const exportedCountryApi = {
     getAll: function () {
       return COUNTRIES.slice();
     },
@@ -546,6 +546,12 @@
       return COUNTRIES.filter(function (c) {
         return c.stage === s;
       });
+    },
+    getStageById: function (stageNum) {
+      const s = Number(stageNum);
+      return STAGES.find(function (st) {
+        return st.id === s;
+      }) || null;
     },
     getByCourse: function (courseId) {
       const def = COURSE_DEFINITIONS.find(function (d) {
@@ -587,4 +593,7 @@
       );
     }
   };
+
+  global.CountryHelper = exportedCountryApi;
+  global.CountryData = exportedCountryApi;
 })(window);
