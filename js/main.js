@@ -1,1044 +1,1350 @@
-/**
- * js/main.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * 全体統合コントローラー（画面遷移・ゲームループ・ジャイロ/タッチ/キー操作・セーブ管理）
- */
+/* ==========================================================================
+   js/main.js
+   トロッコアドベンチャー：ワールドフラッグ197
+   メインアプリケーション統括コントローラ（非モジュール・グローバル連携版）
+   ========================================================================== */
 
-import { COUNTRIES } from "./data.js";
-import { TroccoScene3D } from "./scene3d.js";
-import { AudioEngine } from "./audio.js";
-import { ShareEngine } from "./share.js";
-import { QuizEngine, COURSE_DEFS, MODE_DEFS, DIFFICULTY_DEFS } from "./quiz.js";
-import { PassportUI } from "./passport.js";
+(function (global) {
+  "use strict";
 
-const STORAGE_KEY = "trocco_world_flags_197_v1";
+  const FAMILY_STORAGE_KEY = "world_flag_197_family_profiles_v1";
 
-// =========================================================================
-// セーブデータ管理（複数プロフィール・スタンプ・お土産・設定・JSON入出力）
-// =========================================================================
+  const RUBY_MODES = [
+    { id: "all", label: "すべてルビ（低学年）" },
+    { id: "hard", label: "むずかしい言葉だけ" },
+    { id: "none", label: "ルビなし（大人）" }
+  ];
 
-class ProfileStorageAdapter {
-  constructor() {
-    this.data = this._load();
-  }
+  const QUALITY_LABELS = {
+    high: "高画質",
+    medium: "標準",
+    low: "軽量"
+  };
 
-  _createDefaultProfile(id = "p_main", name = "ぼうけんしゃ") {
+  let familyStore = null;
+  let selectedMode = "battle";
+  let selectedDifficulty = "normal";
+  let selectedCourse = "mix";
+
+  let activeSession = null;
+  let currentQuestion = null;
+  let selectedSide = "left";
+  let questionActive = false;
+  let transitionLocked = false;
+  let remainingTime = 6.0;
+  let totalQuestionTime = 6.0;
+  let lastWarningSecond = 99;
+  let timerFrameId = null;
+  let lastFrameTime = 0;
+
+  let gyroBaselineGamma = null;
+  let lastRawGamma = null;
+  let toastTimerId = null;
+
+  function createMemberProfile(id, name, avatarCode) {
     return {
-      id,
-      name,
-      avatarCode: "jp",
-      progress: {},
-      records: {
-        endlessBest: 0,
-        clearedCourses: {}
+      id: id,
+      name: name,
+      avatarCode: avatarCode || "jp",
+      stamps: {},
+      souvenirs: {},
+      wrongHistory: [],
+      unlockedGlossary: [],
+      bestEndless: 0,
+      totalClearCount: 0,
+      settings: {
+        rubyMode: "hard",
+        gyroEnabled: false,
+        quality: "medium"
       }
     };
   }
 
-  _createDefaultState() {
-    const first = this._createDefaultProfile();
+  function createDefaultFamilyStore() {
+    const m1 = createMemberProfile("member_taro", "たろう", "jp");
+    const m2 = createMemberProfile("member_papa", "パパ", "us");
+    const m3 = createMemberProfile("member_mama", "ママ", "fr");
     return {
       version: 1,
-      activeProfileId: first.id,
-      profiles: [first],
-      settings: {
-        soundEnabled: true,
-        quality: "medium",
-        gyroEnabled: false
-      }
+      activeMemberId: m1.id,
+      muted: false,
+      members: [m1, m2, m3]
     };
   }
 
-  _load() {
+  function loadFamilyStore() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return this._createDefaultState();
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.profiles) || parsed.profiles.length === 0) {
-        return this._createDefaultState();
+      const raw = global.localStorage.getItem(FAMILY_STORAGE_KEY);
+      if (!raw) {
+        familyStore = createDefaultFamilyStore();
+        saveFamilyStore();
+        return familyStore;
       }
-      return parsed;
-    } catch {
-      return this._createDefaultState();
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.members) || parsed.members.length === 0) {
+        familyStore = createDefaultFamilyStore();
+        saveFamilyStore();
+        return familyStore;
+      }
+      parsed.members = parsed.members.map(function (m, idx) {
+        const base = createMemberProfile(
+          m.id || "member_" + idx,
+          m.name || "メンバー" + (idx + 1),
+          m.avatarCode || "jp"
+        );
+        return Object.assign({}, base, m, {
+          settings: Object.assign({}, base.settings, m.settings || {})
+        });
+      });
+      if (!parsed.activeMemberId || !parsed.members.some(function (m) { return m.id === parsed.activeMemberId; })) {
+        parsed.activeMemberId = parsed.members[0].id;
+      }
+      familyStore = parsed;
+    } catch (e) {
+      familyStore = createDefaultFamilyStore();
     }
+    saveFamilyStore();
+    return familyStore;
   }
 
-  save() {
+  function saveFamilyStore() {
+    if (!familyStore) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
-    } catch (err) {
-      console.warn("セーブデータの保存に失敗しました:", err);
+      global.localStorage.setItem(FAMILY_STORAGE_KEY, JSON.stringify(familyStore));
+    } catch (e) {
+      /* 容量制限等は無視 */
     }
   }
 
-  getSettings() {
-    return this.data.settings;
+  function getActiveMember() {
+    if (!familyStore) loadFamilyStore();
+    const found = familyStore.members.find(function (m) {
+      return m.id === familyStore.activeMemberId;
+    });
+    return found || familyStore.members[0];
   }
 
-  updateSettings(patch) {
-    this.data.settings = { ...this.data.settings, ...patch };
-    this.save();
+  function setActiveMember(memberId) {
+    if (!familyStore) return;
+    const exists = familyStore.members.some(function (m) {
+      return m.id === memberId;
+    });
+    if (!exists) return;
+    familyStore.activeMemberId = memberId;
+    saveFamilyStore();
+    applyMemberSettingsToApp();
+    refreshAllProfileUI();
   }
 
-  getAllProfiles() {
-    return this.data.profiles;
+  function showToast(message) {
+    const el = document.getElementById("toast-banner");
+    if (!el) return;
+    el.textContent = String(message || "");
+    el.hidden = false;
+    if (toastTimerId !== null) {
+      global.clearTimeout(toastTimerId);
+    }
+    toastTimerId = global.setTimeout(function () {
+      el.hidden = true;
+    }, 2800);
   }
 
-  getActiveProfile() {
-    return (
-      this.data.profiles.find((p) => p.id === this.data.activeProfileId) ||
-      this.data.profiles[0]
-    );
+  function showScreen(screenId) {
+    const screens = document.querySelectorAll(".screen");
+    screens.forEach(function (sec) {
+      sec.hidden = sec.id !== screenId;
+    });
+    global.scrollTo(0, 0);
   }
 
-  switchProfile(id) {
-    if (this.data.profiles.some((p) => p.id === id)) {
-      this.data.activeProfileId = id;
-      this.save();
+  function getRubyModeLabel(modeId) {
+    const hit = RUBY_MODES.find(function (r) {
+      return r.id === modeId;
+    });
+    return hit ? hit.label : "むずかしい言葉だけ";
+  }
+
+  function applyMemberSettingsToApp() {
+    const member = getActiveMember();
+    const settings = member.settings || { rubyMode: "hard", gyroEnabled: false, quality: "medium" };
+
+    document.body.setAttribute("data-ruby-mode", settings.rubyMode || "hard");
+
+    if (global.TroccoScene3D && typeof global.TroccoScene3D.setQuality === "function") {
+      global.TroccoScene3D.setQuality(settings.quality || "medium");
+    }
+
+    if (global.TroccoAudio && typeof global.TroccoAudio.setMuted === "function") {
+      global.TroccoAudio.setMuted(Boolean(familyStore.muted));
+    }
+
+    updateTopbarUI();
+  }
+
+  function cycleRubyMode() {
+    const member = getActiveMember();
+    const order = ["all", "hard", "none"];
+    const curIdx = order.indexOf(member.settings.rubyMode || "hard");
+    const nextMode = order[(curIdx + 1) % order.length];
+    member.settings.rubyMode = nextMode;
+    saveFamilyStore();
+    applyMemberSettingsToApp();
+    syncSettingsScreenUI();
+    showToast("ふりがな設定を「" + getRubyModeLabel(nextMode) + "」に切り替えました。");
+  }
+
+  function updateTopbarUI() {
+    const member = getActiveMember();
+    const avatarCountry =
+      global.CountryData && member.avatarCode
+        ? global.CountryData.getByCode(member.avatarCode)
+        : null;
+
+    const topName = document.getElementById("topbar-member-name");
+    const topFlag = document.getElementById("topbar-member-flag");
+    const topRuby = document.getElementById("topbar-ruby-label");
+    const resultRuby = document.getElementById("result-ruby-label");
+    const muteBtn = document.getElementById("btn-topbar-mute");
+
+    if (topName) topName.textContent = member.name;
+    if (topFlag && avatarCountry) {
+      topFlag.src = avatarCountry.flagUrl;
+      topFlag.alt = avatarCountry.name;
+    }
+
+    const rubyLabel = getRubyModeLabel(member.settings.rubyMode);
+    if (topRuby) topRuby.textContent = rubyLabel;
+    if (resultRuby) resultRuby.textContent = rubyLabel;
+
+    if (muteBtn) {
+      const isMuted = Boolean(familyStore.muted);
+      muteBtn.setAttribute("aria-pressed", isMuted ? "true" : "false");
+      const labelSpan = muteBtn.querySelector(".mute-text");
+      if (labelSpan) {
+        labelSpan.textContent = isMuted ? "消音中" : "音声ON";
+      }
     }
   }
 
-  addProfile(name) {
-    const clean = String(name || "").trim().slice(0, 14) || `プレイヤー${this.data.profiles.length + 1}`;
-    const id = `p_${Date.now().toString(36)}`;
-    const profile = this._createDefaultProfile(id, clean);
-    this.data.profiles.push(profile);
-    this.data.activeProfileId = id;
-    this.save();
-    return profile;
+  function renderFamilyPills() {
+    const container = document.getElementById("family-member-pills");
+    const summaryEl = document.getElementById("player-summary-line");
+    if (!container) return;
+
+    const active = getActiveMember();
+    container.innerHTML = familyStore.members
+      .map(function (m) {
+        const isAct = m.id === active.id;
+        const flagCountry = global.CountryData ? global.CountryData.getByCode(m.avatarCode) : null;
+        const flagUrl = flagCountry ? flagCountry.flagUrl : "https://flagcdn.com/jp.svg";
+        return (
+          '<button type="button" class="family-pill ' +
+          (isAct ? "is-active" : "") +
+          '" data-member-id="' +
+          m.id +
+          '">' +
+          '<img src="' +
+          flagUrl +
+          '" alt="' +
+          m.name +
+          '" />' +
+          "<span>" +
+          m.name +
+          "</span>" +
+          "</button>"
+        );
+      })
+      .join("");
+
+    container.onclick = function (ev) {
+      const btn = ev.target.closest(".family-pill");
+      if (!btn) return;
+      const id = btn.getAttribute("data-member-id");
+      if (id) {
+        if (global.TroccoAudio) global.TroccoAudio.playClick();
+        setActiveMember(id);
+        showToast("プレイヤーを「" + getActiveMember().name + "」に切り替えました。");
+      }
+    };
+
+    if (summaryEl && global.TroccoPassport) {
+      const stats = global.TroccoPassport.computeProgressStats(active.stamps);
+      const souvenirCount = Object.keys(active.souvenirs || {}).length;
+      summaryEl.textContent =
+        active.name +
+        "の記録：図鑑制覇 " +
+        stats.totalUnlocked +
+        " / " +
+        stats.totalCount +
+        "カ国（" +
+        stats.totalPercent +
+        "%） ｜ エンドレス最高 " +
+        (active.bestEndless || 0) +
+        "問 ｜ お土産 " +
+        souvenirCount +
+        "個";
+    }
   }
 
-  renameActiveProfile(name) {
-    const clean = String(name || "").trim().slice(0, 14);
-    if (!clean) return;
-    this.getActiveProfile().name = clean;
-    this.save();
+  function populateStudyStageSelect() {
+    const sel = document.getElementById("study-stage-select");
+    if (!sel || !global.CountryData) return;
+
+    const stages = global.CountryData.getStages();
+    let html = '<option value="unplayed">未体験の国から10問ランダム出題</option>';
+    stages.forEach(function (st) {
+      const cleanTitle = global.TroccoQuiz
+        ? global.TroccoQuiz.stripEmoji(st.title)
+        : st.title;
+      const count = st.id === 20 ? 7 : 10;
+      html +=
+        '<option value="' +
+        st.id +
+        '">ステージ' +
+        st.id +
+        "：" +
+        cleanTitle +
+        "（" +
+        count +
+        "問）</option>";
+    });
+    sel.innerHTML = html;
+    sel.value = "1";
   }
 
-  setAvatarCode(code) {
-    this.getActiveProfile().avatarCode = String(code || "jp").toLowerCase();
-    this.save();
+  function syncTitleSetupVisibility() {
+    const diffBlock = document.getElementById("setup-difficulty-block");
+    const courseBlock = document.getElementById("setup-course-block");
+    const studyBlock = document.getElementById("setup-study-block");
+
+    const showDiff = selectedMode === "battle" || selectedMode === "reverse" || selectedMode === "endless";
+    const showCourse = selectedMode === "battle" || selectedMode === "reverse" || selectedMode === "endless";
+    const showStudy = selectedMode === "study";
+
+    if (diffBlock) diffBlock.hidden = !showDiff;
+    if (courseBlock) courseBlock.hidden = !showCourse;
+    if (studyBlock) studyBlock.hidden = !showStudy;
   }
 
-  recordAnswer({ code, isCorrect, stampType }) {
-    const profile = this.getActiveProfile();
-    const key = String(code || "").toLowerCase();
-    if (!profile.progress[key]) {
-      profile.progress[key] = {
-        blue: false,
-        gold: false,
-        star: false,
-        souvenir: false,
-        correct: 0,
-        wrong: 0
+  function refreshAllProfileUI() {
+    updateTopbarUI();
+    renderFamilyPills();
+  }
+
+  function recordAnswerToActiveProfile(evalResult, session) {
+    const member = getActiveMember();
+    const rec = evalResult.record;
+    if (!rec || !rec.target) return;
+
+    const code = rec.target.code;
+    if (!member.stamps[code]) {
+      member.stamps[code] = {
+        study: false,
+        battle: false,
+        reverse: false,
+        souvenir: false
       };
     }
-    const rec = profile.progress[key];
-    if (isCorrect) {
-      rec.correct += 1;
-      if (stampType === "blue") rec.blue = true;
-      if (stampType === "gold") rec.gold = true;
-      if (stampType === "star") rec.star = true;
+
+    if (evalResult.isCorrect) {
+      if (session.mode === "study" || session.mode === "revenge" || session.mode === "retry_wrong") {
+        member.stamps[code].study = true;
+      } else if (session.mode === "battle" || session.mode === "endless") {
+        member.stamps[code].study = true;
+        member.stamps[code].battle = true;
+      } else if (session.mode === "reverse") {
+        member.stamps[code].study = true;
+        member.stamps[code].battle = true;
+        member.stamps[code].reverse = true;
+      }
+
+      member.wrongHistory = (member.wrongHistory || []).filter(function (item) {
+        return item.code !== code;
+      });
     } else {
-      rec.wrong += 1;
-    }
-    this.save();
-  }
-
-  recordSessionResult(summary) {
-    const profile = this.getActiveProfile();
-    let isNewRecord = false;
-    let isNewSouvenir = false;
-
-    if (summary.isEndless && summary.score > (profile.records.endlessBest || 0)) {
-      profile.records.endlessBest = summary.score;
-      isNewRecord = true;
-    }
-
-    if (summary.cleared && summary.course) {
-      profile.records.clearedCourses[summary.course] = true;
-    }
-
-    if (summary.souvenirCountry) {
-      const code = summary.souvenirCountry.code;
-      if (!profile.progress[code]) {
-        profile.progress[code] = {
-          blue: false,
-          gold: false,
-          star: false,
-          souvenir: false,
-          correct: 0,
-          wrong: 0
-        };
+      const wrongChosenCode = rec.chosenCountry ? rec.chosenCountry.code : null;
+      const existing = (member.wrongHistory || []).find(function (item) {
+        return item.code === code;
+      });
+      if (existing) {
+        existing.wrongChosenCode = wrongChosenCode || existing.wrongChosenCode;
+        existing.count = (existing.count || 1) + 1;
+        existing.updatedAt = Date.now();
+      } else {
+        member.wrongHistory.unshift({
+          code: code,
+          wrongChosenCode: wrongChosenCode,
+          count: 1,
+          updatedAt: Date.now()
+        });
       }
-      if (!profile.progress[code].souvenir) {
-        profile.progress[code].souvenir = true;
-        isNewSouvenir = true;
+      if (member.wrongHistory.length > 60) {
+        member.wrongHistory = member.wrongHistory.slice(0, 60);
       }
     }
 
-    this.save();
-    return { isNewRecord, isNewSouvenir };
-  }
-
-  getWeakCodes() {
-    const progress = this.getActiveProfile().progress || {};
-    return Object.entries(progress)
-      .filter(([, rec]) => (rec.wrong || 0) > (rec.correct || 0))
-      .map(([code]) => code);
-  }
-
-  getUnlockedCodes() {
-    const progress = this.getActiveProfile().progress || {};
-    return Object.entries(progress)
-      .filter(([, rec]) => rec.blue || rec.gold || rec.star || rec.correct > 0)
-      .map(([code]) => code);
-  }
-
-  exportJson() {
-    return JSON.stringify(this.data, null, 2);
-  }
-
-  importJson(jsonStr) {
-    const parsed = JSON.parse(jsonStr);
-    if (!parsed || !Array.isArray(parsed.profiles) || parsed.profiles.length === 0) {
-      throw new Error("セーブデータの形式が正しくありません。");
+    if (global.Storage && typeof global.Storage.recordAnswer === "function") {
+      global.Storage.recordAnswer(code, evalResult.isCorrect, { mode: session.mode });
     }
-    this.data = parsed;
-    this.save();
-  }
-}
 
-// =========================================================================
-// メインアプリケーションコントローラー
-// =========================================================================
-
-class TroccoWorldFlagsApp {
-  constructor() {
-    this.storage = new ProfileStorageAdapter();
-    this.quiz = new QuizEngine(COUNTRIES || []);
-    this.scene3d = null;
-    this.passportUI = null;
-
-    this.selectedMode = "battle";
-    this.selectedCourse = "mix";
-    this.selectedDifficulty = "normal";
-
-    this.phase = "title";
-    this.selectedSide = "left";
-    this.questionStartMs = 0;
-    this.questionDurationMs = 7500;
-    this.timerRafId = null;
-    this.lastUrgentTickSec = -1;
-    this.lastSessionSummary = null;
-    this.lastSessionFlags = { isNewRecord: false, isNewSouvenir: false };
-    this.toastTimerId = null;
-
-    this.gyroListening = false;
-    this._onDeviceOrientation = this._onDeviceOrientation.bind(this);
-    this._onKeyDown = this._onKeyDown.bind(this);
-    this._tickQuestionTimer = this._tickQuestionTimer.bind(this);
+    saveFamilyStore();
   }
 
-  init() {
-    this._cacheDom();
-    this._initScene();
-    this._initAudioAndSettings();
-    this._initPassport();
-    this._bindGlobalEvents();
-    this._renderTitleProfile();
-    this._syncSelectionButtons();
-    this._showScreen("title");
-    this._registerServiceWorker();
-  }
+  function recordSessionEndToActiveProfile(session, souvenirCountry) {
+    const member = getActiveMember();
 
-  _cacheDom() {
-    const $ = (id) => document.getElementById(id);
-    this.dom = {
-      canvas: $("trocco-canvas") || document.querySelector("canvas"),
-      toast: $("toast-container"),
-
-      screens: {
-        title: $("screen-title"),
-        play: $("screen-play"),
-        result: $("screen-result"),
-        passport: $("screen-passport"),
-        settings: $("screen-settings")
-      },
-
-      profileNameLabel: $("title-player-name"),
-      profileFlagImg: $("title-player-flag"),
-      profileStatsLabel: $("title-player-stats"),
-      startBtn: $("btn-start-game"),
-      openPassportBtn: $("btn-open-passport"),
-      openSettingsBtn: $("btn-open-settings"),
-
-      hudProgress: $("hud-progress"),
-      hudScore: $("hud-score"),
-      hudCombo: $("hud-combo"),
-      hudTimerBar: $("hud-timer-bar"),
-      hudTimerText: $("hud-timer-text"),
-      promptTitle: $("prompt-title"),
-      promptSub: $("prompt-sub"),
-      promptFlagWrap: $("prompt-flag-wrap"),
-      promptFlagImg: $("prompt-flag-img"),
-      btnChooseLeft: $("btn-choose-left"),
-      btnChooseRight: $("btn-choose-right"),
-      btnDecideNow: $("btn-decide-now"),
-      btnQuitPlay: $("btn-quit-play"),
-      leftOptionLabel: $("left-option-label"),
-      rightOptionLabel: $("right-option-label"),
-
-      explainOverlay: $("explain-overlay"),
-      explainHeadline: $("explain-headline"),
-      explainFlag: $("explain-flag"),
-      explainMeta: $("explain-meta"),
-      explainTrivia: $("explain-trivia"),
-      explainCompare: $("explain-compare"),
-      btnExplainNext: $("btn-explain-next"),
-
-      resultBadge: $("result-badge"),
-      resultScore: $("result-score"),
-      resultMeta: $("result-meta"),
-      resultSouvenirBox: $("result-souvenir-box"),
-      resultList: $("result-answer-list"),
-      btnResultRetry: $("btn-result-retry"),
-      btnResultShare: $("btn-result-share"),
-      btnResultPassport: $("btn-result-passport"),
-      btnResultTitle: $("btn-result-title"),
-
-      passportMount: $("passport-mount"),
-      btnPassportBack: $("btn-passport-back"),
-
-      profileSelect: $("setting-profile-select"),
-      profileRenameInput: $("setting-profile-rename"),
-      btnProfileRename: $("btn-profile-rename"),
-      profileNewInput: $("setting-profile-new"),
-      btnProfileAdd: $("btn-profile-add"),
-      toggleSound: $("setting-sound"),
-      selectQuality: $("setting-quality"),
-      toggleGyro: $("setting-gyro"),
-      btnExportSave: $("btn-export-save"),
-      inputImportSave: $("input-import-save"),
-      btnSettingsBack: $("btn-settings-back")
-    };
-  }
-
-  _initScene() {
-    const settings = this.storage.getSettings();
-    if (this.dom.canvas) {
-      this.scene3d = new TroccoScene3D(this.dom.canvas, {
-        quality: settings.quality || "medium",
-        THREE: typeof window !== "undefined" ? window.THREE : null,
-        models: {
-          cartUrl: null,
-          cartScale: 1,
-          cartRotationY: 0,
-          sceneryByCourse: {}
-        },
-        environment: {
-          panoramaUrl: null,
-          hdriUrl: null,
-          groundColorUrl: null,
-          groundRoughnessUrl: null,
-          groundNormalUrl: null
-        }
-      });
-      this.scene3d.setTheme(this.selectedCourse);
-      this.scene3d.setIdleMode();
+    if (session.mode === "endless") {
+      if (session.correctCount > (member.bestEndless || 0)) {
+        member.bestEndless = session.correctCount;
+      }
     }
-  }
 
-  _initAudioAndSettings() {
-    const settings = this.storage.getSettings();
-    AudioEngine.setEnabled(settings.soundEnabled !== false);
-    if (settings.gyroEnabled) {
-      this._enableGyro(false);
-    }
-  }
-
-  _initPassport() {
-    if (!this.dom.passportMount) return;
-    this.passportUI = new PassportUI({
-      container: this.dom.passportMount,
-      countries: this.quiz.getAllCountries(),
-      storageAdapter: this.storage,
-      onAvatarChange: () => this._renderTitleProfile(),
-      onToast: (msg) => this.showToast(msg)
-    });
-  }
-
-  _bindGlobalEvents() {
-    const unlockOnce = () => {
-      AudioEngine.unlock();
-      window.removeEventListener("pointerdown", unlockOnce);
-      window.removeEventListener("keydown", unlockOnce);
-    };
-    window.addEventListener("pointerdown", unlockOnce, { passive: true });
-    window.addEventListener("keydown", unlockOnce);
-    window.addEventListener("keydown", this._onKeyDown);
-
-    document.querySelectorAll("[data-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.selectedMode = btn.dataset.mode;
-        this._syncSelectionButtons();
-      });
-    });
-
-    document.querySelectorAll("[data-course]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.selectedCourse = btn.dataset.course;
-        this.scene3d?.setTheme(this.selectedCourse);
-        this._syncSelectionButtons();
-      });
-    });
-
-    document.querySelectorAll("[data-difficulty]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.selectedDifficulty = btn.dataset.difficulty;
-        this._syncSelectionButtons();
-      });
-    });
-
-    this.dom.startBtn?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.startGame();
-    });
-    this.dom.openPassportBtn?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.openPassport();
-    });
-    this.dom.openSettingsBtn?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.openSettings();
-    });
-
-    this.dom.btnChooseLeft?.addEventListener("click", () => this.selectSide("left", true));
-    this.dom.btnChooseRight?.addEventListener("click", () => this.selectSide("right", true));
-    this.dom.btnDecideNow?.addEventListener("click", () => this.confirmCurrentSide());
-    this.dom.btnQuitPlay?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.abortToTitle();
-    });
-
-    this.dom.btnExplainNext?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this._hideExplanationAndContinue();
-    });
-
-    this.dom.btnResultRetry?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.startGame();
-    });
-    this.dom.btnResultTitle?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.abortToTitle();
-    });
-    this.dom.btnResultPassport?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this.openPassport();
-    });
-    this.dom.btnResultShare?.addEventListener("click", () => this._shareLastResult());
-
-    this.dom.btnPassportBack?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this._renderTitleProfile();
-      this._showScreen("title");
-    });
-    this.dom.btnSettingsBack?.addEventListener("click", () => {
-      AudioEngine.playButton();
-      this._renderTitleProfile();
-      this._showScreen("title");
-    });
-
-    this.dom.profileSelect?.addEventListener("change", (e) => {
-      this.storage.switchProfile(e.target.value);
-      this._renderSettingsForm();
-      this._renderTitleProfile();
-      this.showToast(`プレイヤーを「${this.storage.getActiveProfile().name}」に切り替えました。`);
-    });
-
-    this.dom.btnProfileRename?.addEventListener("click", () => {
-      const val = this.dom.profileRenameInput?.value || "";
-      if (!val.trim()) return;
-      this.storage.renameActiveProfile(val);
-      this._renderSettingsForm();
-      this._renderTitleProfile();
-      this.showToast("プレイヤー名を変更しました。");
-    });
-
-    this.dom.btnProfileAdd?.addEventListener("click", () => {
-      const val = this.dom.profileNewInput?.value || "";
-      const created = this.storage.addProfile(val);
-      if (this.dom.profileNewInput) this.dom.profileNewInput.value = "";
-      this._renderSettingsForm();
-      this._renderTitleProfile();
-      this.showToast(`「${created.name}」を追加しました！`);
-    });
-
-    this.dom.toggleSound?.addEventListener("change", (e) => {
-      const enabled = Boolean(e.target.checked);
-      this.storage.updateSettings({ soundEnabled: enabled });
-      AudioEngine.setEnabled(enabled);
-      if (enabled) AudioEngine.playButton();
-    });
-
-    this.dom.selectQuality?.addEventListener("change", (e) => {
-      const quality = e.target.value;
-      this.storage.updateSettings({ quality });
-      this.scene3d?.setQuality(quality);
-      this.showToast("3D画質を変更しました。");
-    });
-
-    this.dom.toggleGyro?.addEventListener("change", async (e) => {
-      const wantOn = Boolean(e.target.checked);
-      if (wantOn) {
-        const ok = await this._enableGyro(true);
-        if (!ok) {
-          e.target.checked = false;
-          this.storage.updateSettings({ gyroEnabled: false });
+    if (!session.fellOut) {
+      member.totalClearCount = (member.totalClearCount || 0) + 1;
+      if (souvenirCountry) {
+        const sCode = souvenirCountry.code;
+        member.souvenirs[sCode] = true;
+        if (!member.stamps[sCode]) {
+          member.stamps[sCode] = { study: true, battle: false, reverse: false, souvenir: true };
         } else {
-          this.storage.updateSettings({ gyroEnabled: true });
-          this.showToast("ジャイロ傾き操作をオンにしました！");
+          member.stamps[sCode].souvenir = true;
         }
+      }
+    }
+
+    saveFamilyStore();
+  }
+
+  function startNewGame(customParams) {
+    const member = getActiveMember();
+    if (global.TroccoAudio) {
+      global.TroccoAudio.unlock();
+      global.TroccoAudio.playClick();
+    }
+
+    const unlockedMap = {};
+    Object.keys(member.stamps || {}).forEach(function (code) {
+      if (global.TroccoPassport && global.TroccoPassport.isCountryUnlocked(member.stamps[code])) {
+        unlockedMap[code] = true;
+      }
+    });
+
+    const stageSel = document.getElementById("study-stage-select");
+    const timeSel = document.getElementById("study-time-select");
+
+    const params = Object.assign(
+      {
+        mode: selectedMode,
+        difficulty: selectedDifficulty,
+        course: selectedCourse,
+        studyStage: stageSel ? stageSel.value : "1",
+        studyTime: timeSel ? Number(timeSel.value) : 6,
+        unlockedCountryMap: unlockedMap,
+        wrongHistory: member.wrongHistory || []
+      },
+      customParams || {}
+    );
+
+    if (!global.TroccoQuiz) {
+      showToast("クイズデータの読み込みに失敗しました。再読み込みしてください。");
+      return;
+    }
+
+    activeSession = global.TroccoQuiz.createSession(params);
+    if (!activeSession || !activeSession.questions.length) {
+      showToast("出題できる問題が見つかりませんでした。");
+      return;
+    }
+
+    selectedSide = "left";
+    transitionLocked = false;
+    questionActive = false;
+
+    showScreen("screen-play");
+
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.setSelectedSide("left", false);
+      global.TroccoScene3D.resetPosition();
+      global.TroccoScene3D.setRunningState("running");
+    }
+
+    if (global.TroccoAudio) {
+      global.TroccoAudio.setDetourRattle(false);
+      global.TroccoAudio.setRailSpeed(1.0);
+      global.TroccoAudio.startRailLoop();
+    }
+
+    presentQuestion(activeSession.questions[0]);
+    startTimerLoop();
+  }
+
+  function presentQuestion(q) {
+    currentQuestion = q;
+    questionActive = true;
+    transitionLocked = false;
+    lastWarningSecond = 99;
+    gyroBaselineGamma = lastRawGamma;
+
+    totalQuestionTime = activeSession.timeLimit;
+    remainingTime = totalQuestionTime;
+
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.setArea(q.area.id);
+      global.TroccoScene3D.setRunningState("running");
+      global.TroccoScene3D.setQuestionVisuals({
+        mode: q.isReverse ? "reverse" : "normal",
+        leftLabel: q.leftLabel,
+        rightLabel: q.rightLabel,
+        leftFlagUrl: q.leftFlagUrl,
+        rightFlagUrl: q.rightFlagUrl
+      });
+    }
+
+    const hudProgress = document.getElementById("hud-progress");
+    const hudArea = document.getElementById("hud-area");
+    const hudCombo = document.getElementById("hud-combo");
+    const hudLives = document.getElementById("hud-lives");
+
+    if (hudProgress) {
+      hudProgress.textContent =
+        activeSession.mode === "endless"
+          ? "第" + (q.index + 1) + "問（連続 " + activeSession.correctCount + "問中）"
+          : "第" + (q.index + 1) + "問 ／ 全" + activeSession.totalCount + "問";
+    }
+    if (hudArea) hudArea.textContent = q.area.badgeText;
+    if (hudCombo) hudCombo.textContent = "連続正解：" + activeSession.combo;
+
+    if (hudLives) {
+      if (activeSession.isNonStopStudy) {
+        hudLives.hidden = true;
       } else {
-        this._disableGyro();
-        this.storage.updateSettings({ gyroEnabled: false });
+        hudLives.hidden = false;
+        let pipsHtml = "";
+        for (let i = 0; i < activeSession.maxLives; i++) {
+          const isAct = i < activeSession.lives;
+          pipsHtml += '<span class="life-pip ' + (isAct ? "is-active" : "") + '"></span>';
+        }
+        hudLives.innerHTML = pipsHtml;
       }
-    });
-
-    this.dom.btnExportSave?.addEventListener("click", () => {
-      const blob = new Blob([this.storage.exportJson()], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `world_flags_197_save_${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 3000);
-      this.showToast("セーブデータを書き出しました。");
-    });
-
-    this.dom.inputImportSave?.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        this.storage.importJson(text);
-        this._renderSettingsForm();
-        this._renderTitleProfile();
-        this.showToast("セーブデータを読み込みました！");
-      } catch (err) {
-        this.showToast(err.message || "読み込みに失敗しました。");
-      } finally {
-        e.target.value = "";
-      }
-    });
-  }
-
-  _showScreen(name) {
-    this.phase = name === "play" ? "playing" : name;
-    for (const [key, el] of Object.entries(this.dom.screens)) {
-      if (!el) continue;
-      el.classList.toggle("is-active", key === name);
-      el.hidden = key !== name;
-    }
-  }
-
-  _syncSelectionButtons() {
-    document.querySelectorAll("[data-mode]").forEach((btn) => {
-      btn.classList.toggle("is-selected", btn.dataset.mode === this.selectedMode);
-    });
-    document.querySelectorAll("[data-course]").forEach((btn) => {
-      btn.classList.toggle("is-selected", btn.dataset.course === this.selectedCourse);
-    });
-    document.querySelectorAll("[data-difficulty]").forEach((btn) => {
-      btn.classList.toggle("is-selected", btn.dataset.difficulty === this.selectedDifficulty);
-    });
-  }
-
-  _renderTitleProfile() {
-    const profile = this.storage.getActiveProfile();
-    const avatar = this.quiz.getCountry(profile.avatarCode || "jp");
-    const unlockedCount = this.storage.getUnlockedCodes().length;
-    const total = this.quiz.getAllCountries().length;
-
-    if (this.dom.profileNameLabel) this.dom.profileNameLabel.textContent = profile.name;
-    if (this.dom.profileFlagImg && avatar) {
-      this.dom.profileFlagImg.src = avatar.flagUrl;
-      this.dom.profileFlagImg.alt = avatar.name;
-    }
-    if (this.dom.profileStatsLabel) {
-      this.dom.profileStatsLabel.textContent = `図鑑 ${unlockedCount}/${total} ｜ エンドレス最高 ${profile.records?.endlessBest || 0}問`;
-    }
-  }
-
-  openPassport() {
-    this._stopTimer();
-    AudioEngine.stopRolling();
-    this.scene3d?.setIdleMode();
-    this._showScreen("passport");
-    this.passportUI?.render();
-  }
-
-  openSettings() {
-    this._stopTimer();
-    AudioEngine.stopRolling();
-    this.scene3d?.setIdleMode();
-    this._renderSettingsForm();
-    this._showScreen("settings");
-  }
-
-  _renderSettingsForm() {
-    const profiles = this.storage.getAllProfiles();
-    const active = this.storage.getActiveProfile();
-    const settings = this.storage.getSettings();
-
-    if (this.dom.profileSelect) {
-      this.dom.profileSelect.innerHTML = profiles
-        .map(
-          (p) =>
-            `<option value="${p.id}" ${p.id === active.id ? "selected" : ""}>${p.name}</option>`
-        )
-        .join("");
-    }
-    if (this.dom.profileRenameInput) {
-      this.dom.profileRenameInput.value = active.name;
-    }
-    if (this.dom.toggleSound) this.dom.toggleSound.checked = settings.soundEnabled !== false;
-    if (this.dom.selectQuality) this.dom.selectQuality.value = settings.quality || "medium";
-    if (this.dom.toggleGyro) this.dom.toggleGyro.checked = Boolean(settings.gyroEnabled);
-  }
-
-  abortToTitle() {
-    this._stopTimer();
-    AudioEngine.stopRolling();
-    if (this.dom.explainOverlay) this.dom.explainOverlay.hidden = true;
-    this.scene3d?.setIdleMode();
-    this._renderTitleProfile();
-    this._showScreen("title");
-  }
-
-  startGame() {
-    const weakCodes = this.storage.getWeakCodes();
-    if (this.selectedCourse === "revenge" && weakCodes.length === 0) {
-      this.showToast("苦手な国がまだないため、世界ミックスで補充して出題します！");
     }
 
-    this.quiz.startSession({
-      mode: this.selectedMode,
-      course: this.selectedCourse,
-      difficulty: this.selectedDifficulty,
-      weakCodes,
-      unlockedCodes: this.storage.getUnlockedCodes()
-    });
+    const promptSub = document.getElementById("prompt-sub");
+    const promptFlagWrap = document.getElementById("prompt-flag-wrap");
+    const promptFlagImg = document.getElementById("prompt-flag-img");
+    const promptTitle = document.getElementById("prompt-title");
+    const promptHint = document.getElementById("prompt-hint");
+    const detourBanner = document.getElementById("detour-status-banner");
 
-    this.scene3d?.setTheme(this.selectedCourse);
-    if (this.dom.explainOverlay) this.dom.explainOverlay.hidden = true;
-    this._showScreen("play");
-    this._advanceToNextQuestion();
-  }
+    if (detourBanner) detourBanner.hidden = true;
+    if (promptSub) promptSub.textContent = q.promptSub;
+    if (promptTitle) promptTitle.textContent = q.promptTitle;
 
-  _advanceToNextQuestion() {
-    const question = this.quiz.nextQuestion();
-    if (!question) {
-      this._finishSession();
-      return;
-    }
-
-    this.phase = "playing";
-    this.selectedSide = "left";
-    this.lastUrgentTickSec = -1;
-
-    const s = this.quiz.session;
-    if (this.dom.hudProgress) {
-      this.dom.hudProgress.textContent = question.total
-        ? `第 ${question.number} / ${question.total} 問`
-        : `第 ${question.number} 問`;
-    }
-    if (this.dom.hudScore) this.dom.hudScore.textContent = `正解 ${s.score}`;
-    if (this.dom.hudCombo) {
-      this.dom.hudCombo.textContent = s.combo > 1 ? `${s.combo} COMBO!` : "";
-    }
-
-    if (this.dom.promptTitle) this.dom.promptTitle.textContent = question.promptTitle;
-    if (this.dom.promptSub) this.dom.promptSub.textContent = question.promptSub;
-
-    if (this.dom.promptFlagWrap && this.dom.promptFlagImg) {
-      if (question.promptFlagUrl) {
-        this.dom.promptFlagWrap.hidden = false;
-        this.dom.promptFlagImg.src = question.promptFlagUrl;
+    if (promptFlagWrap && promptFlagImg) {
+      if (q.isReverse) {
+        promptFlagWrap.hidden = true;
       } else {
-        this.dom.promptFlagWrap.hidden = true;
+        promptFlagWrap.hidden = false;
+        promptFlagImg.src = q.promptFlagUrl;
+        promptFlagImg.alt = "出題中の国旗";
       }
     }
 
-    if (this.dom.leftOptionLabel) {
-      this.dom.leftOptionLabel.textContent = question.isReverse
-        ? question.leftOption.label
-        : "◀ ひだり";
-    }
-    if (this.dom.rightOptionLabel) {
-      this.dom.rightOptionLabel.textContent = question.isReverse
-        ? question.rightOption.label
-        : "みぎ ▶";
-    }
-
-    this._updateSideButtonsUI();
-
-    this.scene3d?.setupQuestion(question.leftOption, question.rightOption, {
-      speedMultiplier: question.speedMultiplier
-    });
-    this.scene3d?.setSelectedSide(this.selectedSide);
-    AudioEngine.startRolling(question.speedMultiplier);
-
-    this.questionDurationMs = question.timeLimitSec * 1000;
-    this.questionStartMs = performance.now();
-    this._stopTimer();
-    this.timerRafId = requestAnimationFrame(this._tickQuestionTimer);
-  }
-
-  selectSide(side, playSound = true) {
-    if (this.phase !== "playing") return;
-    const normalized = side === "right" ? "right" : "left";
-    if (this.selectedSide !== normalized) {
-      this.selectedSide = normalized;
-      if (playSound) AudioEngine.playSwitch(normalized);
-      this.scene3d?.setSelectedSide(normalized);
-      this._updateSideButtonsUI();
-    }
-  }
-
-  _updateSideButtonsUI() {
-    this.dom.btnChooseLeft?.classList.toggle("is-selected", this.selectedSide === "left");
-    this.dom.btnChooseRight?.classList.toggle("is-selected", this.selectedSide === "right");
-  }
-
-  _tickQuestionTimer(now) {
-    if (this.phase !== "playing") return;
-
-    const elapsed = now - this.questionStartMs;
-    const remainingMs = Math.max(0, this.questionDurationMs - elapsed);
-    const ratio = Math.min(1, elapsed / this.questionDurationMs);
-    const remainSec = Math.ceil(remainingMs / 1000);
-
-    this.scene3d?.setQuestionProgress(ratio);
-
-    if (this.dom.hudTimerBar) {
-      const pct = Math.max(0, 100 - ratio * 100);
-      this.dom.hudTimerBar.style.width = `${pct}%`;
-      this.dom.hudTimerBar.classList.toggle("is-urgent", remainingMs <= 2500);
-    }
-    if (this.dom.hudTimerText) {
-      this.dom.hudTimerText.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
-    }
-
-    if (remainSec <= 3 && remainSec > 0 && remainSec !== this.lastUrgentTickSec) {
-      this.lastUrgentTickSec = remainSec;
-      AudioEngine.playTick(remainSec <= 2);
-    }
-
-    if (remainingMs <= 0) {
-      this.confirmCurrentSide();
-      return;
-    }
-
-    this.timerRafId = requestAnimationFrame(this._tickQuestionTimer);
-  }
-
-  _stopTimer() {
-    if (this.timerRafId) {
-      cancelAnimationFrame(this.timerRafId);
-      this.timerRafId = null;
-    }
-  }
-
-  async confirmCurrentSide() {
-    if (this.phase !== "playing") return;
-    this.phase = "resolving";
-    this._stopTimer();
-
-    const elapsedMs = Math.round(performance.now() - this.questionStartMs);
-    const outcome = this.quiz.submitAnswer(this.selectedSide, elapsedMs);
-    if (!outcome) return;
-
-    this.storage.recordAnswer({
-      code: outcome.target.code,
-      isCorrect: outcome.isCorrect,
-      stampType: outcome.stampEarned
-    });
-
-    if (outcome.isCorrect) {
-      AudioEngine.playCorrect(outcome.combo);
-    } else {
-      AudioEngine.playWrong();
-    }
-
-    await this.scene3d?.playResolution({
-      isCorrect: outcome.isCorrect,
-      chosenSide: outcome.chosenSide
-    });
-
-    if (this.selectedMode === "study" || !outcome.isCorrect) {
-      this._showExplanation(outcome);
-    } else if (outcome.finished) {
-      this._finishSession();
-    } else {
-      this._advanceToNextQuestion();
-    }
-  }
-
-  _showExplanation(outcome) {
-    this.phase = "explanation";
-    AudioEngine.stopRolling();
-    const exp = outcome.explanation;
-
-    if (!this.dom.explainOverlay) {
-      this._hideExplanationAndContinue();
-      return;
-    }
-
-    if (this.dom.explainHeadline) {
-      this.dom.explainHeadline.textContent = exp.headline;
-      this.dom.explainHeadline.className = outcome.isCorrect
-        ? "explain-headline is-correct"
-        : "explain-headline is-wrong";
-    }
-    if (this.dom.explainFlag) {
-      this.dom.explainFlag.src = exp.flagUrl;
-      this.dom.explainFlag.alt = exp.countryName;
-    }
-    if (this.dom.explainMeta) {
-      this.dom.explainMeta.textContent = `${exp.regionLabel} ｜ 首都：${exp.capital}`;
-    }
-    if (this.dom.explainTrivia) this.dom.explainTrivia.textContent = exp.trivia;
-    if (this.dom.explainCompare) this.dom.explainCompare.textContent = exp.comparisonNote;
-    if (this.dom.btnExplainNext) {
-      this.dom.btnExplainNext.textContent = outcome.finished ? "結果を見る" : "次の問題へ進む ▶";
-    }
-
-    this.dom.explainOverlay.hidden = false;
-  }
-
-  _hideExplanationAndContinue() {
-    if (this.dom.explainOverlay) this.dom.explainOverlay.hidden = true;
-    if (this.quiz.session?.finished) {
-      this._finishSession();
-    } else {
-      this._advanceToNextQuestion();
-    }
-  }
-
-  _finishSession() {
-    this._stopTimer();
-    AudioEngine.stopRolling();
-    this.scene3d?.setIdleMode();
-
-    const summary = this.quiz.getSessionSummary();
-    if (!summary) {
-      this.abortToTitle();
-      return;
-    }
-
-    const flags = this.storage.recordSessionResult(summary);
-    this.lastSessionSummary = summary;
-    this.lastSessionFlags = flags;
-
-    if (summary.cleared || flags.isNewRecord) {
-      AudioEngine.playClear();
-    }
-    if (flags.isNewSouvenir) {
-      setTimeout(() => AudioEngine.playSouvenir(), 650);
-    }
-
-    this._renderResultScreen(summary, flags);
-    this._showScreen("result");
-  }
-
-  _renderResultScreen(summary, flags) {
-    if (this.dom.resultBadge) {
-      this.dom.resultBadge.textContent = flags.isNewRecord
-        ? "🎉 NEW RECORD!"
-        : summary.cleared
-          ? "🏆 コース制覇！"
-          : "🚂 チャレンジ終了";
-    }
-    if (this.dom.resultScore) {
-      this.dom.resultScore.textContent = summary.isEndless
-        ? `${summary.score} 問連続正解`
-        : `${summary.score} / ${summary.total} 問正解`;
-    }
-    if (this.dom.resultMeta) {
-      this.dom.resultMeta.textContent = `${summary.modeLabel} ｜ ${summary.courseLabel}（${summary.difficultyLabel}）`;
-    }
-    if (this.dom.resultSouvenirBox) {
-      if (summary.souvenirName) {
-        this.dom.resultSouvenirBox.hidden = false;
-        this.dom.resultSouvenirBox.textContent = flags.isNewSouvenir
-          ? `🎁 NEW お土産ゲット！ ${summary.souvenirName}`
-          : `🎁 お土産獲得：${summary.souvenirName}`;
+    if (promptHint) {
+      if (q.hintText) {
+        promptHint.hidden = false;
+        promptHint.textContent = q.hintText;
       } else {
-        this.dom.resultSouvenirBox.hidden = true;
+        promptHint.hidden = true;
       }
     }
 
-    if (this.dom.resultList) {
-      this.dom.resultList.innerHTML = summary.results
-        .map((r) => {
-          const c = r.question.target;
-          return `
-            <div class="result-item ${r.isCorrect ? "is-ok" : "is-ng"}">
-              <img src="${c.flagUrl}" alt="${c.name}" />
-              <div class="result-item-info">
-                <strong>${c.name}</strong>
-                <span>${c.regionLabel}・首都：${c.capital}</span>
-              </div>
-              <div class="result-item-mark">${r.isCorrect ? "⭕" : "❌"}</div>
-            </div>
-          `;
+    const leftLabel = document.getElementById("route-left-label");
+    const rightLabel = document.getElementById("route-right-label");
+    if (leftLabel) leftLabel.textContent = q.leftLabel;
+    if (rightLabel) rightLabel.textContent = q.rightLabel;
+
+    switchRouteSide(selectedSide, false);
+    updateTimerDisplay();
+  }
+
+  function switchRouteSide(side, playFx) {
+    const nextSide = side === "right" ? "right" : "left";
+    const changed = selectedSide !== nextSide;
+    selectedSide = nextSide;
+
+    const leftBtn = document.getElementById("btn-route-left");
+    const rightBtn = document.getElementById("btn-route-right");
+    if (leftBtn) leftBtn.classList.toggle("is-selected", selectedSide === "left");
+    if (rightBtn) rightBtn.classList.toggle("is-selected", selectedSide === "right");
+
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.setSelectedSide(selectedSide, changed && playFx !== false);
+    }
+    if (changed && playFx !== false && global.TroccoAudio) {
+      global.TroccoAudio.playSwitch();
+    }
+  }
+
+  function updateTimerDisplay() {
+    const fillEl = document.getElementById("hud-timer-fill");
+    const textEl = document.getElementById("hud-timer-text");
+
+    if (!activeSession || totalQuestionTime <= 0) {
+      if (fillEl) {
+        fillEl.style.width = "100%";
+        fillEl.classList.remove("is-warning");
+      }
+      if (textEl) textEl.textContent = "無制限";
+      return;
+    }
+
+    const ratio = Math.max(0, Math.min(1, remainingTime / totalQuestionTime));
+    if (fillEl) {
+      fillEl.style.width = (ratio * 100).toFixed(1) + "%";
+      fillEl.classList.toggle("is-warning", remainingTime <= 3.0);
+    }
+    if (textEl) {
+      textEl.textContent = Math.max(0, remainingTime).toFixed(1) + "秒";
+    }
+  }
+
+  function startTimerLoop() {
+    stopTimerLoop();
+    lastFrameTime = performance.now();
+
+    function tick(now) {
+      timerFrameId = global.requestAnimationFrame(tick);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      if (!questionActive || transitionLocked || !activeSession) return;
+      if (totalQuestionTime <= 0) return;
+
+      remainingTime -= dt;
+
+      const ceilSec = Math.ceil(remainingTime);
+      if (ceilSec <= 3 && ceilSec >= 1 && ceilSec < lastWarningSecond) {
+        lastWarningSecond = ceilSec;
+        if (global.TroccoAudio) {
+          global.TroccoAudio.playTickWarning(ceilSec);
+        }
+      }
+
+      updateTimerDisplay();
+
+      if (remainingTime <= 0) {
+        remainingTime = 0;
+        updateTimerDisplay();
+        commitRouteChoice();
+      }
+    }
+
+    timerFrameId = global.requestAnimationFrame(tick);
+  }
+
+  function stopTimerLoop() {
+    if (timerFrameId !== null) {
+      global.cancelAnimationFrame(timerFrameId);
+      timerFrameId = null;
+    }
+  }
+
+  function commitRouteChoice() {
+    if (!questionActive || transitionLocked || !activeSession) return;
+    questionActive = false;
+    transitionLocked = true;
+
+    const evalResult = global.TroccoQuiz.evaluateAnswer(activeSession, selectedSide);
+    recordAnswerToActiveProfile(evalResult, activeSession);
+
+    const flashOverlay = document.getElementById("detour-flash-overlay");
+    const detourBanner = document.getElementById("detour-status-banner");
+
+    if (evalResult.outcome === "correct") {
+      if (global.TroccoAudio) global.TroccoAudio.playCorrect(evalResult.combo);
+      if (global.TroccoScene3D) global.TroccoScene3D.triggerSparkBurst(selectedSide);
+
+      global.setTimeout(function () {
+        if (evalResult.isCompleted) {
+          finishGameSession(evalResult.souvenirCountry);
+        } else {
+          presentQuestion(evalResult.nextQuestion);
+        }
+      }, 650);
+    } else if (evalResult.outcome === "detour") {
+      if (global.TroccoAudio) {
+        global.TroccoAudio.playWrong();
+        global.TroccoAudio.setDetourRattle(true);
+      }
+      if (global.TroccoScene3D) {
+        global.TroccoScene3D.setRunningState("detour");
+      }
+      if (flashOverlay) flashOverlay.hidden = false;
+      if (detourBanner) {
+        detourBanner.hidden = false;
+        detourBanner.textContent =
+          "ルート不正解（正解は「" +
+          evalResult.record.target.name +
+          "」）｜ 仮設迂回レールを通過して本線へ合流します";
+      }
+
+      global.setTimeout(function () {
+        if (flashOverlay) flashOverlay.hidden = true;
+        if (detourBanner) detourBanner.hidden = true;
+        if (global.TroccoAudio) global.TroccoAudio.setDetourRattle(false);
+        if (global.TroccoScene3D) global.TroccoScene3D.setRunningState("running");
+
+        if (evalResult.isCompleted) {
+          finishGameSession(evalResult.souvenirCountry);
+        } else {
+          presentQuestion(evalResult.nextQuestion);
+        }
+      }, 1550);
+    } else if (evalResult.outcome === "life_lost") {
+      if (global.TroccoAudio) global.TroccoAudio.playLifeLost();
+      if (global.TroccoScene3D) {
+        global.TroccoScene3D.triggerSparkBurst("left");
+        global.TroccoScene3D.triggerSparkBurst("right");
+        global.TroccoScene3D.setRunningState("detour");
+      }
+      if (flashOverlay) flashOverlay.hidden = false;
+      if (detourBanner) {
+        detourBanner.hidden = false;
+        detourBanner.textContent =
+          "ルート不正解（正解は「" +
+          evalResult.record.target.name +
+          "」）｜ 残りライフ：" +
+          evalResult.livesLeft +
+          "（本線へ復帰します）";
+      }
+
+      global.setTimeout(function () {
+        if (flashOverlay) flashOverlay.hidden = true;
+        if (detourBanner) detourBanner.hidden = true;
+        if (global.TroccoScene3D) global.TroccoScene3D.setRunningState("running");
+
+        if (evalResult.isCompleted) {
+          finishGameSession(evalResult.souvenirCountry);
+        } else {
+          presentQuestion(evalResult.nextQuestion);
+        }
+      }, 1450);
+    } else if (evalResult.outcome === "fall") {
+      if (global.TroccoAudio) global.TroccoAudio.playFall();
+      if (global.TroccoScene3D) global.TroccoScene3D.setRunningState("falling");
+      if (flashOverlay) flashOverlay.hidden = false;
+
+      global.setTimeout(function () {
+        if (flashOverlay) flashOverlay.hidden = true;
+        finishGameSession(null);
+      }, 1650);
+    }
+  }
+
+  function finishGameSession(souvenirCountry) {
+    stopTimerLoop();
+    questionActive = false;
+    transitionLocked = false;
+
+    if (global.TroccoAudio) {
+      global.TroccoAudio.stopRailLoop();
+      if (activeSession && !activeSession.fellOut) {
+        global.TroccoAudio.playClearFanfare();
+      }
+    }
+
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.setRunningState("idle");
+      global.TroccoScene3D.resetPosition();
+    }
+
+    recordSessionEndToActiveProfile(activeSession, souvenirCountry);
+    refreshAllProfileUI();
+
+    const member = getActiveMember();
+    showScreen("screen-result");
+
+    if (global.TroccoReport) {
+      global.TroccoReport.renderResultScreen(
+        activeSession,
+        {
+          souvenirCountry: souvenirCountry,
+          countryProgressMap: member.stamps
+        },
+        {
+          onRetryWrong: function (retryItems) {
+            startNewGame({
+              mode: "retry_wrong",
+              retryItems: retryItems
+            });
+          }
+        }
+      );
+    }
+
+    const shareBtn = document.getElementById("btn-result-share");
+    if (shareBtn && global.TroccoShare && global.TroccoPassport) {
+      shareBtn.onclick = function () {
+        const progressStats = global.TroccoPassport.computeProgressStats(member.stamps);
+        global.TroccoShare.openShareModal(
+          {
+            session: activeSession,
+            profile: { name: member.name, avatarCode: member.avatarCode },
+            progressStats: progressStats,
+            souvenirCountry: souvenirCountry
+          },
+          showToast
+        );
+      };
+    }
+  }
+
+  function quitCurrentGame() {
+    stopTimerLoop();
+    questionActive = false;
+    transitionLocked = false;
+    const flashOverlay = document.getElementById("detour-flash-overlay");
+    if (flashOverlay) flashOverlay.hidden = true;
+
+    if (global.TroccoAudio) {
+      global.TroccoAudio.stopRailLoop();
+      global.TroccoAudio.setDetourRattle(false);
+    }
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.setRunningState("idle");
+      global.TroccoScene3D.resetPosition();
+      global.TroccoScene3D.setArea(1);
+    }
+    showScreen("screen-title");
+    refreshAllProfileUI();
+  }
+
+  function openGlossaryModal(termId) {
+    if (!global.GlossaryHelper) return;
+    const termObj = global.GlossaryHelper.getTermById(termId);
+    if (!termObj) return;
+
+    const member = getActiveMember();
+    if (member.unlockedGlossary.indexOf(termId) === -1) {
+      member.unlockedGlossary.push(termId);
+      saveFamilyStore();
+    }
+
+    const modal = document.getElementById("modal-glossary");
+    const catEl = document.getElementById("glossary-modal-category");
+    const titleEl = document.getElementById("glossary-modal-title");
+    const readEl = document.getElementById("glossary-modal-reading");
+    const descEl = document.getElementById("glossary-modal-desc");
+    const exEl = document.getElementById("glossary-modal-example");
+
+    if (catEl) catEl.textContent = termObj.category;
+    if (titleEl) titleEl.textContent = termObj.term;
+    if (readEl) readEl.textContent = "よみかた：" + termObj.reading;
+    if (descEl) descEl.innerHTML = global.GlossaryHelper.renderRuby(termObj.desc);
+    if (exEl) exEl.textContent = termObj.example;
+
+    if (modal) modal.hidden = false;
+  }
+
+  function openPassportScreen() {
+    const member = getActiveMember();
+    showScreen("screen-passport");
+
+    if (global.TroccoPassport) {
+      global.TroccoPassport.renderPassportScreen(
+        {
+          stamps: member.stamps,
+          souvenirs: member.souvenirs,
+          unlockedGlossary: member.unlockedGlossary
+        },
+        {
+          onSelectCountry: function (code, isUnlocked) {
+            if (!isUnlocked) {
+              showToast("まだ発見していない国です。トロッコで正解すると図鑑が開きます。");
+              return;
+            }
+            const country = global.CountryData ? global.CountryData.getByCode(code) : null;
+            if (!country || !global.TroccoReport) return;
+
+            const modal = document.getElementById("modal-country-detail");
+            const body = document.getElementById("country-detail-modal-body");
+            if (modal && body) {
+              body.innerHTML = global.TroccoReport.renderCountryCardHtml(country, {
+                progress: member.stamps[code] || null
+              });
+              modal.hidden = false;
+            }
+          },
+          onOpenGlossary: openGlossaryModal
+        }
+      );
+    }
+  }
+
+  function openRankingScreen() {
+    showScreen("screen-ranking");
+    const tbody = document.getElementById("ranking-table-body");
+    if (!tbody || !global.TroccoPassport) return;
+
+    const rows = familyStore.members.map(function (m) {
+      const stats = global.TroccoPassport.computeProgressStats(m.stamps);
+      const souvenirCount = Object.keys(m.souvenirs || {}).length;
+      return {
+        member: m,
+        stats: stats,
+        souvenirCount: souvenirCount
+      };
+    });
+
+    rows.sort(function (a, b) {
+      if (b.stats.totalUnlocked !== a.stats.totalUnlocked) {
+        return b.stats.totalUnlocked - a.stats.totalUnlocked;
+      }
+      return (b.member.bestEndless || 0) - (a.member.bestEndless || 0);
+    });
+
+    tbody.innerHTML = rows
+      .map(function (item, idx) {
+        const rank = idx + 1;
+        const flagCountry = global.CountryData
+          ? global.CountryData.getByCode(item.member.avatarCode)
+          : null;
+        const flagUrl = flagCountry ? flagCountry.flagUrl : "https://flagcdn.com/jp.svg";
+
+        return (
+          "<tr>" +
+          '<td><span class="ranking-rank-badge ' +
+          (rank === 1 ? "is-top" : "") +
+          '">' +
+          rank +
+          "位</span></td>" +
+          '<td><div class="ranking-member-cell"><img src="' +
+          flagUrl +
+          '" alt="' +
+          item.member.name +
+          '" /><span>' +
+          item.member.name +
+          "</span></div></td>" +
+          "<td><strong>" +
+          item.stats.totalUnlocked +
+          " / " +
+          item.stats.totalCount +
+          "カ国（" +
+          item.stats.totalPercent +
+          "%）</strong></td>" +
+          "<td><strong>" +
+          (item.member.bestEndless || 0) +
+          "問</strong></td>" +
+          "<td>" +
+          item.souvenirCount +
+          "個</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+  }
+
+  function openSettingsScreen() {
+    showScreen("screen-settings");
+    syncSettingsScreenUI();
+  }
+
+  function syncSettingsScreenUI() {
+    const member = getActiveMember();
+    const renameInput = document.getElementById("settings-rename-input");
+    const rubySelect = document.getElementById("settings-ruby-select");
+    const gyroCheckbox = document.getElementById("settings-gyro-checkbox");
+    const qualitySelect = document.getElementById("settings-quality-select");
+    const avatarGrid = document.getElementById("avatar-flag-grid");
+    const deleteBtn = document.getElementById("btn-delete-member");
+
+    if (renameInput) renameInput.value = member.name;
+    if (rubySelect) rubySelect.value = member.settings.rubyMode || "hard";
+    if (gyroCheckbox) gyroCheckbox.checked = Boolean(member.settings.gyroEnabled);
+    if (qualitySelect) qualitySelect.value = member.settings.quality || "medium";
+    if (deleteBtn) deleteBtn.disabled = familyStore.members.length <= 1;
+
+    if (avatarGrid && global.CountryData && global.TroccoPassport) {
+      const allCountries = global.CountryData.getAll();
+      const baseAllowed = { jp: true, us: true, fr: true, gb: true };
+      const available = allCountries.filter(function (c) {
+        return (
+          baseAllowed[c.code] ||
+          global.TroccoPassport.isCountryUnlocked(member.stamps[c.code])
+        );
+      });
+
+      avatarGrid.innerHTML = available
+        .map(function (c) {
+          const isSel = c.code === member.avatarCode;
+          return (
+            '<button type="button" class="avatar-flag-btn ' +
+            (isSel ? "is-selected" : "") +
+            '" data-avatar-code="' +
+            c.code +
+            '" title="' +
+            c.name +
+            '">' +
+            '<img src="' +
+            c.flagUrl +
+            '" alt="' +
+            c.name +
+            '" />' +
+            "</button>"
+          );
         })
         .join("");
+
+      avatarGrid.onclick = function (ev) {
+        const btn = ev.target.closest(".avatar-flag-btn");
+        if (!btn) return;
+        const code = btn.getAttribute("data-avatar-code");
+        if (!code) return;
+        member.avatarCode = code;
+        saveFamilyStore();
+        refreshAllProfileUI();
+        syncSettingsScreenUI();
+        const cObj = global.CountryData.getByCode(code);
+        showToast("アイコンを「" + (cObj ? cObj.name : code) + "」の国旗に変更しました。");
+      };
     }
   }
 
-  async _shareLastResult() {
-    if (!this.lastSessionSummary) return;
-    const s = this.lastSessionSummary;
-    const profile = this.storage.getActiveProfile();
-    const avatar = this.quiz.getCountry(profile.avatarCode || "jp");
+  function bindAllEvents() {
+    const topProfileBtn = document.getElementById("btn-topbar-profile");
+    if (topProfileBtn) {
+      topProfileBtn.onclick = function () {
+        if (questionActive) return;
+        openSettingsScreen();
+      };
+    }
 
-    if (this.dom.btnResultShare) this.dom.btnResultShare.disabled = true;
-    try {
-      const blob = await ShareEngine.createResultCardBlob({
-        playerName: profile.name,
-        modeLabel: s.modeLabel,
-        courseLabel: s.courseLabel,
-        difficultyLabel: s.difficultyLabel,
-        score: s.score,
-        total: s.total,
-        cleared: s.cleared,
-        isEndless: s.isEndless,
-        isNewRecord: this.lastSessionFlags.isNewRecord,
-        unlockedCount: this.storage.getUnlockedCodes().length,
-        totalCountries: this.quiz.getAllCountries().length,
-        avatarFlagUrl: avatar?.flagUrl || null,
-        souvenirName: s.souvenirName
+    const topRubyBtn = document.getElementById("btn-topbar-ruby");
+    if (topRubyBtn) {
+      topRubyBtn.onclick = cycleRubyMode;
+    }
+
+    const resultRubyBtn = document.getElementById("btn-result-ruby");
+    if (resultRubyBtn) {
+      resultRubyBtn.onclick = cycleRubyMode;
+    }
+
+    const muteBtn = document.getElementById("btn-topbar-mute");
+    if (muteBtn) {
+      muteBtn.onclick = function () {
+        familyStore.muted = !familyStore.muted;
+        saveFamilyStore();
+        applyMemberSettingsToApp();
+        showToast(familyStore.muted ? "音声をミュートにしました。" : "音声をオンにしました。");
+      };
+    }
+
+    document.querySelectorAll(".select-card[data-mode]").forEach(function (card) {
+      card.onclick = function () {
+        if (global.TroccoAudio) global.TroccoAudio.playClick();
+        selectedMode = card.getAttribute("data-mode") || "battle";
+        document.querySelectorAll(".select-card[data-mode]").forEach(function (el) {
+          el.classList.toggle("is-selected", el === card);
+        });
+        syncTitleSetupVisibility();
+      };
+    });
+
+    document.querySelectorAll(".select-card[data-difficulty]").forEach(function (card) {
+      card.onclick = function () {
+        if (global.TroccoAudio) global.TroccoAudio.playClick();
+        selectedDifficulty = card.getAttribute("data-difficulty") || "normal";
+        document.querySelectorAll(".select-card[data-difficulty]").forEach(function (el) {
+          el.classList.toggle("is-selected", el === card);
+        });
+      };
+    });
+
+    document.querySelectorAll(".pill-btn[data-course]").forEach(function (pill) {
+      pill.onclick = function () {
+        if (global.TroccoAudio) global.TroccoAudio.playClick();
+        selectedCourse = pill.getAttribute("data-course") || "mix";
+        document.querySelectorAll(".pill-btn[data-course]").forEach(function (el) {
+          el.classList.toggle("is-selected", el === pill);
+        });
+      };
+    });
+
+    const startBtn = document.getElementById("btn-start-game");
+    if (startBtn) {
+      startBtn.onclick = function () {
+        startNewGame();
+      };
+    }
+
+    const passportBtn = document.getElementById("btn-open-passport");
+    if (passportBtn) passportBtn.onclick = openPassportScreen;
+
+    const rankingBtn = document.getElementById("btn-open-ranking");
+    if (rankingBtn) rankingBtn.onclick = openRankingScreen;
+
+    const settingsBtn = document.getElementById("btn-open-settings");
+    if (settingsBtn) settingsBtn.onclick = openSettingsScreen;
+
+    const addMemberShortcut = document.getElementById("btn-title-manage-family");
+    if (addMemberShortcut) addMemberShortcut.onclick = openSettingsScreen;
+
+    const leftRouteBtn = document.getElementById("btn-route-left");
+    const rightRouteBtn = document.getElementById("btn-route-right");
+    if (leftRouteBtn) {
+      leftRouteBtn.onclick = function () {
+        if (questionActive) switchRouteSide("left", true);
+      };
+    }
+    if (rightRouteBtn) {
+      rightRouteBtn.onclick = function () {
+        if (questionActive) switchRouteSide("right", true);
+      };
+    }
+
+    const playScreen = document.getElementById("screen-play");
+    if (playScreen) {
+      playScreen.addEventListener("click", function (ev) {
+        if (!questionActive) return;
+        if (ev.target.closest("button")) return;
+        const isRightHalf = ev.clientX >= global.innerWidth * 0.5;
+        switchRouteSide(isRightHalf ? "right" : "left", true);
       });
-
-      const scoreText = s.isEndless ? `${s.score}問連続正解` : `${s.score}/${s.total}問正解`;
-      const res = await ShareEngine.shareOrDownload(blob, {
-        filename: `trocco_result_${Date.now()}.png`,
-        title: "トロッコアドベンチャー：ワールドフラッグ197",
-        text: `【${s.modeLabel}／${s.courseLabel}】${scoreText}！ #ワールドフラッグ197`
-      });
-      this.showToast(res.message);
-    } catch (err) {
-      console.error(err);
-      this.showToast("結果画像の生成に失敗しました。");
-    } finally {
-      if (this.dom.btnResultShare) this.dom.btnResultShare.disabled = false;
     }
-  }
 
-  _onKeyDown(e) {
-    if (this.phase === "playing") {
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-        e.preventDefault();
-        this.selectSide("left", true);
-      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-        e.preventDefault();
-        this.selectSide("right", true);
-      } else if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        this.confirmCurrentSide();
+    const quitBtn = document.getElementById("btn-hud-quit");
+    if (quitBtn) quitBtn.onclick = quitCurrentGame;
+
+    const gyroResetBtn = document.getElementById("btn-gyro-reset");
+    if (gyroResetBtn) {
+      gyroResetBtn.onclick = function () {
+        gyroBaselineGamma = lastRawGamma;
+        showToast("現在のスマホの傾きを基準点にリセットしました。");
+      };
+    }
+
+    global.addEventListener("keydown", function (ev) {
+      if (!questionActive) return;
+      if (ev.key === "ArrowLeft" || ev.key === "a" || ev.key === "A") {
+        ev.preventDefault();
+        switchRouteSide("left", true);
+      } else if (ev.key === "ArrowRight" || ev.key === "d" || ev.key === "D") {
+        ev.preventDefault();
+        switchRouteSide("right", true);
       }
-    } else if (this.phase === "explanation") {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        AudioEngine.playButton();
-        this._hideExplanationAndContinue();
+    });
+
+    global.addEventListener("deviceorientation", function (ev) {
+      if (typeof ev.gamma !== "number") return;
+      lastRawGamma = ev.gamma;
+
+      const member = getActiveMember();
+      if (!member.settings.gyroEnabled || !questionActive) return;
+
+      if (gyroBaselineGamma === null) {
+        gyroBaselineGamma = ev.gamma;
+        return;
       }
-    }
-  }
 
-  async _enableGyro(askPermission = true) {
-    if (typeof window === "undefined" || !("DeviceOrientationEvent" in window)) {
-      if (askPermission) this.showToast("この端末はジャイロセンサーに対応していません。");
-      return false;
+      const delta = ev.gamma - gyroBaselineGamma;
+      if (delta <= -12 && selectedSide !== "left") {
+        switchRouteSide("left", true);
+      } else if (delta >= 12 && selectedSide !== "right") {
+        switchRouteSide("right", true);
+      }
+    });
+
+    const playAgainBtn = document.getElementById("btn-result-play-again");
+    if (playAgainBtn) {
+      playAgainBtn.onclick = function () {
+        startNewGame();
+      };
     }
 
-    if (
-      askPermission &&
-      typeof window.DeviceOrientationEvent.requestPermission === "function"
-    ) {
-      try {
-        const perm = await window.DeviceOrientationEvent.requestPermission();
-        if (perm !== "granted") {
-          this.showToast("ジャイロセンサーの許可が得られませんでした。");
-          return false;
+    const resultHomeBtn = document.getElementById("btn-result-home");
+    if (resultHomeBtn) {
+      resultHomeBtn.onclick = function () {
+        showScreen("screen-title");
+        refreshAllProfileUI();
+      };
+    }
+
+    document.querySelectorAll(".btn-back-home").forEach(function (btn) {
+      btn.onclick = function () {
+        showScreen("screen-title");
+        refreshAllProfileUI();
+      };
+    });
+
+    const addMemberBtn = document.getElementById("btn-add-member");
+    const newMemberInput = document.getElementById("settings-new-member-input");
+    if (addMemberBtn && newMemberInput) {
+      addMemberBtn.onclick = function () {
+        const name = newMemberInput.value.trim().slice(0, 12);
+        if (!name) {
+          showToast("追加する家族メンバーの名前を入力してください。");
+          return;
         }
-      } catch {
-        this.showToast("ジャイロセンサーの有効化に失敗しました。");
-        return false;
-      }
+        const newId = "member_" + Date.now();
+        const created = createMemberProfile(newId, name, "jp");
+        familyStore.members.push(created);
+        familyStore.activeMemberId = newId;
+        newMemberInput.value = "";
+        saveFamilyStore();
+        applyMemberSettingsToApp();
+        refreshAllProfileUI();
+        syncSettingsScreenUI();
+        showToast("「" + name + "」を家族メンバーに追加しました。");
+      };
     }
 
-    if (!this.gyroListening) {
-      window.addEventListener("deviceorientation", this._onDeviceOrientation);
-      this.gyroListening = true;
+    const renameBtn = document.getElementById("btn-rename-member");
+    const renameInput = document.getElementById("settings-rename-input");
+    if (renameBtn && renameInput) {
+      renameBtn.onclick = function () {
+        const nextName = renameInput.value.trim().slice(0, 12);
+        if (!nextName) return;
+        const member = getActiveMember();
+        member.name = nextName;
+        saveFamilyStore();
+        refreshAllProfileUI();
+        showToast("名前を「" + nextName + "」に変更しました。");
+      };
     }
-    return true;
-  }
 
-  _disableGyro() {
-    if (this.gyroListening) {
-      window.removeEventListener("deviceorientation", this._onDeviceOrientation);
-      this.gyroListening = false;
+    const deleteMemberBtn = document.getElementById("btn-delete-member");
+    if (deleteMemberBtn) {
+      deleteMemberBtn.onclick = function () {
+        if (familyStore.members.length <= 1) return;
+        const target = getActiveMember();
+        familyStore.members = familyStore.members.filter(function (m) {
+          return m.id !== target.id;
+        });
+        familyStore.activeMemberId = familyStore.members[0].id;
+        saveFamilyStore();
+        applyMemberSettingsToApp();
+        refreshAllProfileUI();
+        syncSettingsScreenUI();
+        showToast("「" + target.name + "」のプロフィールを削除しました。");
+      };
     }
-    this.scene3d?.setTiltInput(0);
-  }
 
-  _onDeviceOrientation(e) {
-    if (this.phase !== "playing" || typeof e.gamma !== "number") return;
-    const normalized = Math.max(-1, Math.min(1, e.gamma / 25));
-    this.scene3d?.setTiltInput(normalized);
-    if (normalized <= -0.35) {
-      this.selectSide("left", true);
-    } else if (normalized >= 0.35) {
-      this.selectSide("right", true);
+    const rubySelect = document.getElementById("settings-ruby-select");
+    if (rubySelect) {
+      rubySelect.onchange = function () {
+        const member = getActiveMember();
+        member.settings.rubyMode = rubySelect.value;
+        saveFamilyStore();
+        applyMemberSettingsToApp();
+      };
     }
-  }
 
-  showToast(message) {
-    if (!message) return;
-    if (this.dom?.toast) {
-      this.dom.toast.textContent = message;
-      this.dom.toast.hidden = false;
-      this.dom.toast.classList.add("is-visible");
-      clearTimeout(this.toastTimerId);
-      this.toastTimerId = setTimeout(() => {
-        if (this.dom?.toast) {
-          this.dom.toast.classList.remove("is-visible");
-          this.dom.toast.hidden = true;
+    const gyroCheckbox = document.getElementById("settings-gyro-checkbox");
+    if (gyroCheckbox) {
+      gyroCheckbox.onchange = async function () {
+        const member = getActiveMember();
+        if (
+          gyroCheckbox.checked &&
+          typeof DeviceOrientationEvent !== "undefined" &&
+          typeof DeviceOrientationEvent.requestPermission === "function"
+        ) {
+          try {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== "granted") {
+              gyroCheckbox.checked = false;
+              showToast("端末の傾きセンサーの許可が得られませんでした。");
+              return;
+            }
+          } catch (e) {
+            gyroCheckbox.checked = false;
+            return;
+          }
         }
-      }, 2800);
-    } else {
-      console.log(message);
+        member.settings.gyroEnabled = gyroCheckbox.checked;
+        saveFamilyStore();
+        showToast(
+          gyroCheckbox.checked
+            ? "スマホの傾き操作（ジャイロ）をオンにしました。"
+            : "スマホの傾き操作をオフにしました。"
+        );
+      };
+    }
+
+    const qualitySelect = document.getElementById("settings-quality-select");
+    if (qualitySelect) {
+      qualitySelect.onchange = function () {
+        const member = getActiveMember();
+        member.settings.quality = qualitySelect.value;
+        saveFamilyStore();
+        applyMemberSettingsToApp();
+        showToast("3D画質を「" + (QUALITY_LABELS[qualitySelect.value] || "標準") + "」に変更しました。");
+      };
+    }
+
+    if (global.TroccoReport) {
+      global.TroccoReport.bindGlossaryClickDelegation(
+        document.getElementById("report-cards-list"),
+        openGlossaryModal
+      );
+      global.TroccoReport.bindGlossaryClickDelegation(
+        document.getElementById("result-fall-compare"),
+        openGlossaryModal
+      );
+      global.TroccoReport.bindGlossaryClickDelegation(
+        document.getElementById("country-detail-modal-body"),
+        openGlossaryModal
+      );
+    }
+
+    const closeGlossaryBtn = document.getElementById("btn-close-glossary");
+    const glossaryModal = document.getElementById("modal-glossary");
+    if (closeGlossaryBtn && glossaryModal) {
+      closeGlossaryBtn.onclick = function () {
+        glossaryModal.hidden = true;
+      };
+      glossaryModal.onclick = function (ev) {
+        if (ev.target === glossaryModal) glossaryModal.hidden = true;
+      };
+    }
+
+    const closeDetailBtn = document.getElementById("btn-close-country-detail");
+    const detailModal = document.getElementById("modal-country-detail");
+    if (closeDetailBtn && detailModal) {
+      closeDetailBtn.onclick = function () {
+        detailModal.hidden = true;
+      };
+      detailModal.onclick = function (ev) {
+        if (ev.target === detailModal) detailModal.hidden = true;
+      };
     }
   }
 
-  _registerServiceWorker() {
+  function registerServiceWorker() {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js").catch(function () {
+        /* ローカルfile://起動時などはスキップ */
+      });
     }
   }
-}
 
-window.addEventListener("DOMContentLoaded", () => {
-  const app = new TroccoWorldFlagsApp();
-  app.init();
-});
+  function bootstrap() {
+    loadFamilyStore();
+
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.init(document.getElementById("trocco-canvas"));
+    }
+
+    applyMemberSettingsToApp();
+    populateStudyStageSelect();
+    syncTitleSetupVisibility();
+    refreshAllProfileUI();
+    bindAllEvents();
+    registerServiceWorker();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootstrap);
+  } else {
+    bootstrap();
+  }
+})(window);
