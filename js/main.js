@@ -333,22 +333,29 @@ class TroccoWorldFlagsApp {
     };
   }
 
-  _initScene() {
+ _initScene() {
     const settings = this.storage.getSettings();
     if (this.dom.canvas) {
       this.scene3d = new TroccoScene3D(this.dom.canvas, {
-        quality: settings.quality || "medium"
+        quality: settings.quality || "medium",
+        models: {
+          // 例: "./assets/models/trocco.glb"
+          cartUrl: null,
+          cartScale: 1,
+          cartRotationY: 0,
+          sceneryByCourse: {}
+        },
+        environment: {
+          // 例: "./assets/pano/meadow.jpg" や "./assets/tex/grass_color.jpg"
+          panoramaUrl: null,
+          hdriUrl: null,
+          groundColorUrl: null,
+          groundRoughnessUrl: null,
+          groundNormalUrl: null
+        }
       });
       this.scene3d.setTheme(this.selectedCourse);
       this.scene3d.setIdleMode();
-    }
-  }
-
-  _initAudioAndSettings() {
-    const settings = this.storage.getSettings();
-    AudioEngine.setEnabled(settings.soundEnabled !== false);
-    if (settings.gyroEnabled) {
-      this._enableGyro(false);
     }
   }
 
