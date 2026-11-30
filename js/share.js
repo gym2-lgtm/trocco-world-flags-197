@@ -1,368 +1,601 @@
-/**
- * js/share.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * プレイ結果カード・パスポート達成カードの画像生成 ＆ Web Share / ダウンロード機能
- */
+/* ==========================================================================
+   js/share.js
+   トロッコアドベンチャー：ワールドフラッグ197
+   戦績カード画像の動的Canvas生成・保存 ＆ テキストコピーエンジン
+   ※絵文字完全禁止・メイリオ最優先・CORS安全フォールバック対応
+   ========================================================================== */
 
-function drawRoundedRect(ctx, x, y, w, h, r) {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
+(function (global) {
+  "use strict";
 
-function loadImageSafe(url) {
-  return new Promise((resolve) => {
-    if (!url) {
-      resolve(null);
-      return;
-    }
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
-}
+  const FONT_STACK = '"Meiryo", "メイリオ", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
 
-function canvasToBlob(canvas) {
-  return new Promise((resolve, reject) => {
-    try {
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error("画像データの生成に失敗しました。"));
-      }, "image/png");
-    } catch (err) {
-      reject(err);
-    }
-  });
-}
-
-export class ShareManager {
-  /**
-   * プレイ結果シェアカード（1200×630 PNG）を生成
-   */
-  async createResultCardBlob({
-    playerName = "プレイヤー",
-    modeLabel = "本戦モード",
-    courseLabel = "世界ミックス",
-    difficultyLabel = "ふつう",
-    score = 0,
-    total = 10,
-    cleared = false,
-    isEndless = false,
-    isNewRecord = false,
-    unlockedCount = 0,
-    totalCountries = 197,
-    avatarFlagUrl = null,
-    souvenirName = null
-  }) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 630;
-    const ctx = canvas.getContext("2d");
-
-    // 背景グラデーション
-    const grad = ctx.createLinearGradient(0, 0, 1200, 630);
-    if (cleared || isNewRecord) {
-      grad.addColorStop(0, "#0f172a");
-      grad.addColorStop(0.5, "#1d4ed8");
-      grad.addColorStop(1, "#0284c7");
-    } else {
-      grad.addColorStop(0, "#1e1b4b");
-      grad.addColorStop(0.6, "#312e81");
-      grad.addColorStop(1, "#4338ca");
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 1200, 630);
-
-    // 装飾ドットパターン
-    ctx.fillStyle = "rgba(255,255,255,0.06)";
-    for (let x = 40; x < 1200; x += 64) {
-      for (let y = 40; y < 630; y += 64) {
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // メインカード枠
-    drawRoundedRect(ctx, 48, 42, 1104, 546, 32);
-    ctx.fillStyle = "rgba(255,255,255,0.96)";
-    ctx.fill();
-
-    // ヘッダー帯
-    drawRoundedRect(ctx, 48, 42, 1104, 110, 32);
-    ctx.fillStyle = cleared ? "#f59e0b" : "#2563eb";
-    ctx.fill();
-    ctx.fillRect(48, 112, 1104, 40);
-
-    // タイトルロゴ
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "900 34px 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText("🚂 トロッコアドベンチャー：ワールドフラッグ197", 84, 98);
-
-    // 右上ステータスバッジ
-    const badgeText = isNewRecord ? "NEW RECORD!" : cleared ? "COMPLETE!" : "CHALLENGE";
-    drawRoundedRect(ctx, 900, 68, 220, 56, 28);
-    ctx.fillStyle = "rgba(15,23,42,0.28)";
-    ctx.fill();
-    ctx.fillStyle = "#fffbeb";
-    ctx.font = "900 24px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(badgeText, 1010, 97);
-
-    // プレイヤー情報＋マイ国旗
-    const flagImg = await loadImageSafe(avatarFlagUrl);
-    if (flagImg) {
-      ctx.save();
-      drawRoundedRect(ctx, 88, 184, 114, 76, 10);
-      ctx.clip();
-      ctx.drawImage(flagImg, 88, 184, 114, 76);
-      ctx.restore();
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = 3;
-      drawRoundedRect(ctx, 88, 184, 114, 76, 10);
-      ctx.stroke();
-    } else {
-      drawRoundedRect(ctx, 88, 184, 114, 76, 10);
-      ctx.fillStyle = "#e2e8f0";
-      ctx.fill();
-      ctx.fillStyle = "#475569";
-      ctx.font = "bold 36px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("🌍", 145, 224);
-    }
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "900 40px 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif";
-    ctx.fillText(playerName, 224, 210);
-
-    ctx.fillStyle = "#475569";
-    ctx.font = "bold 24px sans-serif";
-    ctx.fillText(`${modeLabel} ｜ ${courseLabel}（${difficultyLabel}）`, 224, 250);
-
-    // スコアメインパネル
-    drawRoundedRect(ctx, 88, 294, 580, 240, 24);
-    ctx.fillStyle = "#f1f5f9";
-    ctx.fill();
-
-    ctx.fillStyle = "#64748b";
-    ctx.font = "bold 24px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(isEndless ? "連続正解記録" : "今回のスコア", 378, 340);
-
-    ctx.fillStyle = cleared ? "#d97706" : "#1d4ed8";
-    ctx.font = "900 108px sans-serif";
-    const mainScoreText = isEndless ? `${score} 問` : `${score} / ${total}`;
-    ctx.fillText(mainScoreText, 378, 434);
-
-    if (souvenirName) {
-      ctx.fillStyle = "#059669";
-      ctx.font = "bold 23px sans-serif";
-      ctx.fillText(`🎁 お土産ゲット：${souvenirName}`, 378, 508);
-    }
-
-    // 右側：図鑑制覇状況パネル
-    drawRoundedRect(ctx, 700, 294, 412, 240, 24);
-    ctx.fillStyle = "#eff6ff";
-    ctx.fill();
-
-    ctx.fillStyle = "#1e3a8a";
-    ctx.font = "bold 24px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("パスポート図鑑 制覇率", 906, 342);
-
-    const rate = totalCountries > 0 ? Math.round((unlockedCount / totalCountries) * 1000) / 10 : 0;
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "900 62px sans-serif";
-    ctx.fillText(`${unlockedCount} / ${totalCountries}`, 906, 416);
-
-    // プログレスバー
-    drawRoundedRect(ctx, 742, 466, 328, 22, 11);
-    ctx.fillStyle = "#cbd5e1";
-    ctx.fill();
-
-    const barW = Math.max(18, (328 * Math.min(100, rate)) / 100);
-    drawRoundedRect(ctx, 742, 466, barW, 22, 11);
-    ctx.fillStyle = "#2563eb";
-    ctx.fill();
-
-    ctx.fillStyle = "#334155";
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillText(`${rate}% 達成！`, 906, 512);
-
-    return canvasToBlob(canvas);
+  function stripEmoji(text) {
+    if (!text) return "";
+    return String(text)
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
   }
 
-  /**
-   * 197カ国パスポート図鑑 達成カード（1200×630 PNG）を生成
-   */
-  async createPassportCardBlob({
-    playerName = "プレイヤー",
-    stats,
-    endlessBest = 0,
-    avatarFlagUrl = null
-  }) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 630;
-    const ctx = canvas.getContext("2d");
+  /* ----------------------------------------------------------------------
+     CORS対応の画像ローダー（失敗時は null を返し Canvas 汚染を防止）
+     ---------------------------------------------------------------------- */
+  function loadCorsImage(url, timeoutMs) {
+    return new Promise(function (resolve) {
+      if (!url) {
+        resolve(null);
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      let done = false;
 
-    // パスポート表紙風ネイビー背景
-    const grad = ctx.createLinearGradient(0, 0, 1200, 630);
-    grad.addColorStop(0, "#0c1b33");
-    grad.addColorStop(1, "#1e3a5f");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 1200, 630);
+      const timer = global.setTimeout(function () {
+        if (done) return;
+        done = true;
+        resolve(null);
+      }, timeoutMs || 3500);
 
-    // 金色枠線
-    drawRoundedRect(ctx, 32, 32, 1136, 566, 26);
-    ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 5;
+      img.onload = function () {
+        if (done) return;
+        done = true;
+        global.clearTimeout(timer);
+        resolve(img);
+      };
+
+      img.onerror = function () {
+        if (done) return;
+        done = true;
+        global.clearTimeout(timer);
+        resolve(null);
+      };
+
+      img.src = url;
+    });
+  }
+
+  /* ----------------------------------------------------------------------
+     角丸矩形パス描画ヘルパー
+     ---------------------------------------------------------------------- */
+  function fillRoundRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function strokeRoundRect(ctx, x, y, w, h, r, lineWidth) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.lineWidth = lineWidth || 2;
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
     ctx.stroke();
+  }
 
-    // タイトル
-    ctx.fillStyle = "#fcd34d";
-    ctx.font = "900 34px 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText("📘 WORLD FLAG 197 PASSPORT", 72, 86);
+  /* ----------------------------------------------------------------------
+     テキストの自動縮小フィット描画
+     ---------------------------------------------------------------------- */
+  function drawFittedText(ctx, text, x, y, maxWidth, startSize, minSize, weight) {
+    const str = stripEmoji(text);
+    let size = startSize;
+    const fontWeight = weight || "bold";
+    ctx.font = fontWeight + " " + size + "px " + FONT_STACK;
+    while (ctx.measureText(str).width > maxWidth && size > minSize) {
+      size -= 2;
+      ctx.font = fontWeight + " " + size + "px " + FONT_STACK;
+    }
+    ctx.fillText(str, x, y);
+  }
 
-    const flagImg = await loadImageSafe(avatarFlagUrl);
-    if (flagImg) {
-      ctx.save();
-      drawRoundedRect(ctx, 72, 134, 120, 80, 10);
-      ctx.clip();
-      ctx.drawImage(flagImg, 72, 134, 120, 80);
-      ctx.restore();
+  /* ----------------------------------------------------------------------
+     国旗画像の枠付き描画（画像未取得時は代替カードを描画）
+     ---------------------------------------------------------------------- */
+  function drawFlagBox(ctx, img, country, x, y, w, h) {
+    ctx.save();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(x, y, w, h);
+
+    if (img && img.width > 0 && img.height > 0) {
+      ctx.drawImage(img, x, y, w, h);
+    } else {
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      drawFittedText(
+        ctx,
+        country ? country.name : "国旗",
+        x + w / 2,
+        y + h / 2,
+        w - 16,
+        24,
+        16,
+        "bold"
+      );
     }
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "900 44px 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif";
-    ctx.fillText(playerName, flagImg ? 216 : 72, 166);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+  }
 
-    ctx.fillStyle = "#93c5fd";
-    ctx.font = "bold 24px sans-serif";
-    ctx.fillText(
-      `制覇数 ${stats.unlockedCount}/${stats.totalCountries}カ国（${stats.completionRate}%） ｜ エンドレス最高 ${endlessBest}問`,
-      flagImg ? 216 : 72,
-      208
+  /* ----------------------------------------------------------------------
+     戦績シェア用テキスト生成（絵文字ゼロ）
+     ---------------------------------------------------------------------- */
+  function buildShareText(params) {
+    const p = params || {};
+    const session = p.session || {};
+    const profile = p.profile || { name: "プレイヤー" };
+    const stats = p.progressStats || { totalUnlocked: 0, totalCount: 197, totalPercent: 0 };
+    const souvenirCountry = p.souvenirCountry || null;
+
+    const lines = [];
+    lines.push("【トロッコアドベンチャー：ワールドフラッグ197】");
+    lines.push("プレイヤー：" + stripEmoji(profile.name || "プレイヤー"));
+    lines.push("挑戦コース：" + stripEmoji(session.subtitle || "トロッコ本戦"));
+
+    if (session.mode === "endless") {
+      lines.push("連続正解記録：" + (session.correctCount || 0) + "問");
+    } else {
+      lines.push(
+        "結果：" +
+          (session.fellOut ? "トロッコ落下アウト" : "全問制覇クリア") +
+          "（正解 " +
+          (session.correctCount || 0) +
+          " / " +
+          (session.totalCount || 10) +
+          "問）"
+      );
+    }
+
+    lines.push("最大連続正解：" + (session.maxCombo || 0) + "問");
+    lines.push(
+      "パスポート図鑑：" +
+        stats.totalUnlocked +
+        " / " +
+        stats.totalCount +
+        "カ国制覇（" +
+        stats.totalPercent +
+        "%）"
     );
 
-    // 3段階スタンプ＆お土産サマリー
-    const badges = [
-      { label: "青スタンプ（学習）", value: stats.blueCount, color: "#38bdf8" },
-      { label: "金スタンプ（本戦）", value: stats.goldCount, color: "#fbbf24" },
-      { label: "星スタンプ（逆引き）", value: stats.starCount, color: "#f472b6" },
-      { label: "ご当地お土産", value: stats.souvenirCount, color: "#34d399" }
-    ];
-
-    badges.forEach((b, i) => {
-      const bx = 72 + i * 268;
-      drawRoundedRect(ctx, bx, 250, 246, 114, 18);
-      ctx.fillStyle = "rgba(255,255,255,0.09)";
-      ctx.fill();
-
-      ctx.fillStyle = b.color;
-      ctx.font = "bold 20px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(b.label, bx + 123, 286);
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "900 44px sans-serif";
-      ctx.fillText(String(b.value), bx + 123, 334);
-    });
-
-    // 地域別プログレス（2列×3行）
-    const regions = Object.values(stats.byRegion || {});
-    regions.forEach((reg, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const rx = 72 + col * 540;
-      const ry = 398 + row * 60;
-      const ratio = reg.total > 0 ? reg.unlocked / reg.total : 0;
-
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "bold 22px sans-serif";
-      ctx.fillText(reg.label, rx, ry + 12);
-
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#fcd34d";
-      ctx.fillText(`${reg.unlocked} / ${reg.total}`, rx + 498, ry + 12);
-
-      drawRoundedRect(ctx, rx, ry + 28, 498, 14, 7);
-      ctx.fillStyle = "rgba(255,255,255,0.16)";
-      ctx.fill();
-
-      if (ratio > 0) {
-        drawRoundedRect(ctx, rx, ry + 28, Math.max(14, 498 * ratio), 14, 7);
-        ctx.fillStyle = "#38bdf8";
-        ctx.fill();
-      }
-    });
-
-    return canvasToBlob(canvas);
-  }
-
-  /**
-   * 生成したPNG画像を共有（Web Share API優先、非対応環境はダウンロード＋テキストコピー）
-   */
-  async shareOrDownload(blob, {
-    filename = "trocco_world_flags_197.png",
-    title = "トロッコアドベンチャー：ワールドフラッグ197",
-    text = "世界197カ国の国旗に挑戦中！"
-  } = {}) {
-    const file = new File([blob], filename, { type: "image/png" });
-
-    // 1. Web Share API（画像ファイル添付対応）
-    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ title, text, files: [file] });
-        return { method: "web-share", message: "シェア画面を開きました。" };
-      } catch (err) {
-        if (err && err.name === "AbortError") {
-          return { method: "cancelled", message: "シェアをキャンセルしました。" };
-        }
-      }
+    if (!session.fellOut && souvenirCountry) {
+      lines.push(
+        "獲得お土産：" +
+          souvenirCountry.name +
+          "「" +
+          stripEmoji(souvenirCountry.souvenir) +
+          "」"
+      );
+    } else if (session.fellOut && session.fallRecord) {
+      const fr = session.fallRecord;
+      lines.push(
+        "落下ポイント：正解「" +
+          fr.target.name +
+          "」 vs 選択「" +
+          fr.chosenCountry.name +
+          "」"
+      );
     }
 
-    // 2. フォールバック：PNG自動ダウンロード
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return lines.join("\n");
+  }
 
-    // テキストもクリップボードへ補助コピー
-    let copied = false;
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        copied = false;
-      }
+  /* ----------------------------------------------------------------------
+     戦績カード画像（1200 x 675）のCanvas描画とPNG生成
+     ---------------------------------------------------------------------- */
+  async function generateShareCard(params) {
+    const p = params || {};
+    const session = p.session || {};
+    const profile = p.profile || { name: "プレイヤー", avatarCode: "jp" };
+    const stats = p.progressStats || { totalUnlocked: 0, totalCount: 197, totalPercent: 0 };
+    const souvenirCountry = p.souvenirCountry || null;
+
+    const avatarCountry =
+      global.CountryData && profile.avatarCode
+        ? global.CountryData.getByCode(profile.avatarCode)
+        : null;
+
+    const fallRec = session.fellOut && session.fallRecord ? session.fallRecord : null;
+
+    /* 必要な国旗画像を並列プリロード */
+    const [avatarImg, souvenirFlagImg, correctFlagImg, wrongFlagImg] = await Promise.all([
+      avatarCountry ? loadCorsImage(avatarCountry.flagPngUrl || avatarCountry.flagUrl) : Promise.resolve(null),
+      souvenirCountry ? loadCorsImage(souvenirCountry.flagPngUrl || souvenirCountry.flagUrl) : Promise.resolve(null),
+      fallRec ? loadCorsImage(fallRec.target.flagPngUrl || fallRec.target.flagUrl) : Promise.resolve(null),
+      fallRec ? loadCorsImage(fallRec.chosenCountry.flagPngUrl || fallRec.chosenCountry.flagUrl) : Promise.resolve(null)
+    ]);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 675;
+    const ctx = canvas.getContext("2d");
+
+    /* 1. 背景グラデーション */
+    const bgGrad = ctx.createLinearGradient(0, 0, 1200, 675);
+    bgGrad.addColorStop(0, "#0b1e33");
+    bgGrad.addColorStop(0.55, "#123456");
+    bgGrad.addColorStop(1, "#091728");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 1200, 675);
+
+    /* 外枠ゴールドライン */
+    ctx.strokeStyle = "#ffca28";
+    strokeRoundRect(ctx, 18, 18, 1164, 639, 22, 4);
+
+    /* 2. ヘッダー帯 */
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    fillRoundRect(ctx, 40, 36, 1120, 76, 14);
+
+    ctx.fillStyle = "#ffca28";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 28px " + FONT_STACK;
+    ctx.fillText("トロッコアドベンチャー：ワールドフラッグ197", 64, 74);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.textAlign = "right";
+    ctx.font = "bold 22px " + FONT_STACK;
+    ctx.fillText("プレイ戦績レポートカード", 1134, 74);
+
+    /* 3. 左カラム：プレイヤー情報＆スコアパネル */
+    ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+    fillRoundRect(ctx, 40, 132, 560, 496, 18);
+
+    /* プレイヤーアイコン＆名前 */
+    drawFlagBox(ctx, avatarImg, avatarCountry, 68, 158, 72, 48);
+    ctx.fillStyle = "#0f172a";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    drawFittedText(
+      ctx,
+      stripEmoji(profile.name || "プレイヤー"),
+      154,
+      182,
+      420,
+      30,
+      20,
+      "bold"
+    );
+
+    /* ステータスバッジ */
+    const isClear = !session.fellOut;
+    ctx.fillStyle = isClear ? "#15803d" : "#dc2626";
+    fillRoundRect(ctx, 68, 226, 260, 44, 10);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.font = "bold 22px " + FONT_STACK;
+    ctx.fillText(
+      session.fellOut ? "トロッコ落下アウト" : session.isNonStopStudy ? "学習ステージ完了" : "全問制覇クリア",
+      198,
+      248
+    );
+
+    /* モード・コース名 */
+    ctx.fillStyle = "#334155";
+    ctx.textAlign = "left";
+    drawFittedText(
+      ctx,
+      stripEmoji(session.subtitle || "トロッコ本戦"),
+      68,
+      298,
+      504,
+      22,
+      16,
+      "bold"
+    );
+
+    /* メインスコア表示 */
+    ctx.fillStyle = "#0f172a";
+    const mainScoreText =
+      session.mode === "endless"
+        ? "連続正解：" + (session.correctCount || 0) + "問"
+        : "正解数：" + (session.correctCount || 0) + " / " + (session.totalCount || 10) + "問";
+    drawFittedText(ctx, mainScoreText, 68, 368, 504, 52, 34, "bold");
+
+    /* サブ指標ボックス（最大コンボ・図鑑制覇率） */
+    ctx.fillStyle = "#f1f5f9";
+    fillRoundRect(ctx, 68, 424, 242, 92, 12);
+    fillRoundRect(ctx, 330, 424, 242, 92, 12);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "bold 18px " + FONT_STACK;
+    ctx.fillText("最大連続正解", 86, 452);
+    ctx.fillText("図鑑制覇率", 348, 452);
+
+    ctx.fillStyle = "#0f2942";
+    ctx.font = "bold 30px " + FONT_STACK;
+    ctx.fillText((session.maxCombo || 0) + "問", 86, 490);
+    ctx.fillText(stats.totalPercent + "%", 348, 490);
+
+    /* 制覇国数バー */
+    ctx.fillStyle = "#334155";
+    ctx.font = "bold 19px " + FONT_STACK;
+    ctx.fillText(
+      "パスポート図鑑：" + stats.totalUnlocked + " / " + stats.totalCount + "カ国アンロック",
+      68,
+      556
+    );
+    ctx.fillStyle = "#cbd5e1";
+    fillRoundRect(ctx, 68, 576, 504, 22, 11);
+    const barW = Math.max(12, Math.round((504 * Math.min(100, stats.totalPercent)) / 100));
+    ctx.fillStyle = "#ea580c";
+    fillRoundRect(ctx, 68, 576, barW, 22, 11);
+
+    /* 4. 右カラム：獲得お土産 または 落下時の比較国旗 */
+    ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+    fillRoundRect(ctx, 624, 132, 536, 496, 18);
+
+    if (fallRec) {
+      /* 落下アウト時：正解の国旗 vs 選んだ国旗 */
+      ctx.fillStyle = "#b91c1c";
+      fillRoundRect(ctx, 650, 156, 484, 46, 10);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 22px " + FONT_STACK;
+      ctx.fillText("落下ポイント：国旗の比較チェック", 892, 179);
+
+      /* 正解の国旗カード */
+      ctx.fillStyle = "#f0fdf4";
+      fillRoundRect(ctx, 650, 222, 232, 260, 12);
+      ctx.strokeStyle = "#15803d";
+      strokeRoundRect(ctx, 650, 222, 232, 260, 12, 3);
+
+      ctx.fillStyle = "#15803d";
+      ctx.font = "bold 19px " + FONT_STACK;
+      ctx.fillText("正解のルート", 766, 250);
+      drawFlagBox(ctx, correctFlagImg, fallRec.target, 676, 272, 180, 120);
+      ctx.fillStyle = "#0f172a";
+      drawFittedText(ctx, fallRec.target.name, 766, 422, 208, 22, 16, "bold");
+      ctx.fillStyle = "#334155";
+      drawFittedText(ctx, fallRec.target.region, 766, 456, 208, 18, 16, "normal");
+
+      /* 選んだ国旗カード */
+      ctx.fillStyle = "#fef2f2";
+      fillRoundRect(ctx, 902, 222, 232, 260, 12);
+      ctx.strokeStyle = "#dc2626";
+      strokeRoundRect(ctx, 902, 222, 232, 260, 12, 3);
+
+      ctx.fillStyle = "#dc2626";
+      ctx.font = "bold 19px " + FONT_STACK;
+      ctx.fillText("選んだルート", 1018, 250);
+      drawFlagBox(ctx, wrongFlagImg, fallRec.chosenCountry, 928, 272, 180, 120);
+      ctx.fillStyle = "#0f172a";
+      drawFittedText(ctx, fallRec.chosenCountry.name, 1018, 422, 208, 22, 16, "bold");
+      ctx.fillStyle = "#334155";
+      drawFittedText(ctx, fallRec.chosenCountry.region, 1018, 456, 208, 18, 16, "normal");
+
+      /* 見分け方メモ */
+      ctx.fillStyle = "#fff1f2";
+      fillRoundRect(ctx, 650, 502, 484, 102, 12);
+      ctx.fillStyle = "#881337";
+      ctx.textAlign = "left";
+      drawFittedText(
+        ctx,
+        "正解の特徴：" + stripEmoji(fallRec.target.flagTip),
+        668,
+        536,
+        448,
+        19,
+        16,
+        "bold"
+      );
+      drawFittedText(
+        ctx,
+        "選択の特徴：" + stripEmoji(fallRec.chosenCountry.flagTip),
+        668,
+        574,
+        448,
+        19,
+        16,
+        "normal"
+      );
+    } else if (souvenirCountry) {
+      /* クリア時：獲得したご当地お土産カード */
+      ctx.fillStyle = "#b45309";
+      fillRoundRect(ctx, 650, 156, 484, 46, 10);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 22px " + FONT_STACK;
+      ctx.fillText("クリア報酬：ご当地お土産カード獲得", 892, 179);
+
+      ctx.fillStyle = "#fffbeb";
+      fillRoundRect(ctx, 650, 222, 484, 382, 14);
+      ctx.strokeStyle = "#f59e0b";
+      strokeRoundRect(ctx, 650, 222, 484, 382, 14, 3);
+
+      drawFlagBox(ctx, souvenirFlagImg, souvenirCountry, 782, 248, 220, 146);
+
+      ctx.fillStyle = "#78350f";
+      ctx.textAlign = "center";
+      drawFittedText(
+        ctx,
+        souvenirCountry.name + "のご当地お土産",
+        892,
+        428,
+        444,
+        24,
+        18,
+        "bold"
+      );
+
+      ctx.fillStyle = "#0f172a";
+      drawFittedText(
+        ctx,
+        stripEmoji(souvenirCountry.souvenir),
+        892,
+        476,
+        444,
+        32,
+        20,
+        "bold"
+      );
+
+      ctx.fillStyle = "#451a03";
+      drawFittedText(
+        ctx,
+        "地域：" + souvenirCountry.region + " ／ 首都：" + souvenirCountry.capital,
+        892,
+        526,
+        444,
+        20,
+        16,
+        "normal"
+      );
+
+      drawFittedText(
+        ctx,
+        "主な産業：" + stripEmoji(souvenirCountry.product),
+        892,
+        564,
+        444,
+        19,
+        16,
+        "normal"
+      );
+    } else {
+      /* 汎用メッセージカード */
+      ctx.fillStyle = "#0f2942";
+      fillRoundRect(ctx, 650, 156, 484, 46, 10);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 22px " + FONT_STACK;
+      ctx.fillText("全197カ国パスポート制覇への道", 892, 179);
+
+      ctx.fillStyle = "#f8fafc";
+      fillRoundRect(ctx, 650, 222, 484, 382, 14);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 26px " + FONT_STACK;
+      ctx.fillText("全197カ国の国旗と地理をマスターしよう", 892, 370);
+      ctx.fillStyle = "#334155";
+      ctx.font = "bold 20px " + FONT_STACK;
+      ctx.fillText("学習モード・本戦・逆トロッコでスタンプ獲得", 892, 425);
+    }
+
+    let dataUrl = "";
+    try {
+      dataUrl = canvas.toDataURL("image/png");
+    } catch (err) {
+      dataUrl = "";
     }
 
     return {
-      method: "download",
-      message: copied
-        ? "結果画像を保存し、シェア用テキストをコピーしました。"
-        : "結果画像を保存しました。"
+      dataUrl: dataUrl,
+      shareText: buildShareText(p)
     };
   }
-}
 
-export const ShareEngine = new ShareManager();
+  /* ----------------------------------------------------------------------
+     ダウンロード保存 ＆ クリップボードコピー実行
+     ---------------------------------------------------------------------- */
+  function downloadDataUrl(dataUrl, filename) {
+    if (!dataUrl) return false;
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = filename || "trocco-worldflag197-result.png";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    return true;
+  }
+
+  async function copyTextToClipboard(text) {
+    if (!text) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {
+        /* フォールバックへ */
+      }
+    }
+
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     シェアモーダル表示コントローラ
+     ---------------------------------------------------------------------- */
+  async function openShareModal(params, onNotify) {
+    const modal = document.getElementById("modal-share");
+    const previewImg = document.getElementById("share-preview-img");
+    const downloadBtn = document.getElementById("btn-share-download");
+    const copyBtn = document.getElementById("btn-share-copy");
+    const closeBtn = document.getElementById("btn-close-share");
+
+    if (!modal) return;
+    modal.hidden = false;
+
+    const generated = await generateShareCard(params);
+
+    if (previewImg && generated.dataUrl) {
+      previewImg.src = generated.dataUrl;
+    }
+
+    if (downloadBtn) {
+      downloadBtn.onclick = function () {
+        const stamp = new Date().toISOString().slice(0, 10);
+        const ok = downloadDataUrl(generated.dataUrl, "worldflag197-" + stamp + ".png");
+        if (typeof onNotify === "function") {
+          onNotify(ok ? "戦績カード画像を保存しました。" : "画像の保存に失敗しました。");
+        }
+      };
+    }
+
+    if (copyBtn) {
+      copyBtn.onclick = async function () {
+        const ok = await copyTextToClipboard(generated.shareText);
+        if (typeof onNotify === "function") {
+          onNotify(ok ? "戦績テキストをコピーしました。" : "コピーに失敗しました。");
+        }
+      };
+    }
+
+    if (closeBtn) {
+      closeBtn.onclick = function () {
+        modal.hidden = true;
+      };
+    }
+  }
+
+  global.TroccoShare = {
+    buildShareText: buildShareText,
+    generateShareCard: generateShareCard,
+    downloadDataUrl: downloadDataUrl,
+    copyTextToClipboard: copyTextToClipboard,
+    openShareModal: openShareModal
+  };
+})(window);
