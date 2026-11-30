@@ -1,7 +1,7 @@
 /**
- * js/main.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * 全体統合コントローラー（画面遷移・ゲームループ・ジャイロ/タッチ/キー操作・セーブ管理）
+- js/main.js
+- トロッコアドベンチャー：ワールドフラッグ197
+- 全体統合コントローラー（画面遷移・ゲームループ・ジャイロ/タッチ/キー操作・セーブ管理）
  */
 
 import { COUNTRIES } from "./data.js"; // ※ステップ2のファイル名が countries.js の場合は "./countries.js" に変更してください
@@ -333,20 +333,21 @@ class TroccoWorldFlagsApp {
     };
   }
 
- _initScene() {
+  _initScene() {
     const settings = this.storage.getSettings();
     if (this.dom.canvas) {
       this.scene3d = new TroccoScene3D(this.dom.canvas, {
         quality: settings.quality || "medium",
+        THREE: typeof window !== "undefined" ? window.THREE : null,
         models: {
-          // 例: "./assets/models/trocco.glb"
+          // 外部 .glb モデルを読み込む場合はここにパスを指定（未指定時は標準モデルを使用）
           cartUrl: null,
           cartScale: 1,
           cartRotationY: 0,
           sceneryByCourse: {}
         },
         environment: {
-          // 例: "./assets/pano/meadow.jpg" や "./assets/tex/grass_color.jpg"
+          // 外部パノラマ画像・HDRI・地面テクスチャを使う場合はここにパスを指定
           panoramaUrl: null,
           hdriUrl: null,
           groundColorUrl: null,
@@ -1019,61 +1020,3 @@ class TroccoWorldFlagsApp {
         return false;
       }
     }
-
-    if (!this.gyroListening) {
-      window.addEventListener("deviceorientation", this._onDeviceOrientation);
-      this.gyroListening = true;
-    }
-    return true;
-  }
-
-  _disableGyro() {
-    if (this.gyroListening) {
-      window.removeEventListener("deviceorientation", this._onDeviceOrientation);
-      this.gyroListening = false;
-      this.scene3d?.setTiltInput(0);
-    }
-  }
-
-  _onDeviceOrientation(e) {
-    if (typeof e.gamma !== "number") return;
-    // 左右傾き（gamma: -35°..+35° を -1..+1 へ正規化）
-    const normalized = Math.max(-1, Math.min(1, e.gamma / 30));
-    this.scene3d?.setTiltInput(normalized);
-
-    if (this.phase === "playing") {
-      if (e.gamma <= -12) {
-        this.selectSide("left", true);
-      } else if (e.gamma >= 12) {
-        this.selectSide("right", true);
-      }
-    }
-  }
-
-  // =========================================================================
-  // ユーティリティ（トースト・Service Worker登録）
-  // =========================================================================
-
-  showToast(message) {
-    if (!this.dom.toast) return;
-    this.dom.toast.textContent = message;
-    this.dom.toast.classList.add("is-visible");
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => {
-      this.dom.toast?.classList.remove("is-visible");
-    }, 2800);
-  }
-
-  _registerServiceWorker() {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    }
-  }
-}
-
-// DOM構築完了後に自動起動
-window.addEventListener("DOMContentLoaded", () => {
-  const app = new TroccoWorldFlagsApp();
-  app.init();
-  window.__TROCCO_APP__ = app;
-});
