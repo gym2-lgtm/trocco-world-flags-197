@@ -1,7 +1,7 @@
 /**
  * js/quiz.js
  * トロッコアドベンチャー：ワールドフラッグ197
- * 問題生成・類似国旗ダミー選出・解説データ構築エンジン
+ * 問題生成・難易度別ダミー選定・解説・スコア／お土産判定エンジン
  */
 
 export const REGION_LABELS = {
@@ -13,143 +13,83 @@ export const REGION_LABELS = {
   oceania: "オセアニア"
 };
 
-export const COURSE_CONFIG = {
-  mix: {
-    key: "mix",
-    label: "世界ミックス",
-    region: null,
-    questionCount: 10,
-    souvenir: "世界一周ゴールデン・トロッコ模型"
-  },
-  asia: {
-    key: "asia",
-    label: "アジア大陸",
-    region: "asia",
-    questionCount: 10,
-    souvenir: "黄金のスパイストランク"
-  },
-  europe: {
-    key: "europe",
-    label: "ヨーロッパ周遊",
-    region: "europe",
-    questionCount: 10,
-    souvenir: "アンティーク懐中時計"
-  },
-  africa: {
-    key: "africa",
-    label: "アフリカ探検",
-    region: "africa",
-    questionCount: 10,
-    souvenir: "サバンナの太陽の木彫り"
-  },
-  north_america: {
-    key: "north_america",
-    label: "北アメリカ横断",
-    region: "north_america",
-    questionCount: 10,
-    souvenir: "メープル＆キャニオンバッジ"
-  },
-  south_america: {
-    key: "south_america",
-    label: "南アメリカ秘境",
-    region: "south_america",
-    questionCount: 10,
-    souvenir: "アンデス織りのミニマント"
-  },
-  oceania: {
-    key: "oceania",
-    label: "オセアニア諸島",
-    region: "oceania",
-    questionCount: 10,
-    souvenir: "南十字星のシェルペンダント"
-  },
-  revenge: {
-    key: "revenge",
-    label: "苦手リベンジ",
-    region: null,
-    questionCount: 10,
-    souvenir: "不屈のチャレンジメダル"
-  }
+export const COURSE_DEFS = {
+  mix: { key: "mix", label: "世界ミックス", region: null },
+  asia: { key: "asia", label: "アジア", region: "asia" },
+  europe: { key: "europe", label: "ヨーロッパ", region: "europe" },
+  africa: { key: "africa", label: "アフリカ", region: "africa" },
+  north_america: { key: "north_america", label: "北アメリカ", region: "north_america" },
+  south_america: { key: "south_america", label: "南アメリカ", region: "south_america" },
+  oceania: { key: "oceania", label: "オセアニア", region: "oceania" },
+  revenge: { key: "revenge", label: "リベンジコース", region: null }
 };
 
-export const MODE_CONFIG = {
+export const MODE_DEFS = {
   study: {
     key: "study",
     label: "学習モード",
+    questionCount: 10,
+    isEndless: false,
+    stopOnWrong: false,
+    showHint: true,
     stampType: "blue",
-    instantGameOver: false,
-    showExplanation: true,
-    isEndless: false,
-    questionFormat: "flag" // 国名を見て国旗2択
+    optionType: "flag"
   },
-  main: {
-    key: "main",
+  battle: {
+    key: "battle",
     label: "本戦モード",
-    stampType: "gold",
-    instantGameOver: true,
-    showExplanation: false,
+    questionCount: 10,
     isEndless: false,
-    questionFormat: "flag"
+    stopOnWrong: true,
+    showHint: false,
+    stampType: "gold",
+    optionType: "flag"
   },
   reverse: {
     key: "reverse",
     label: "逆引きモード",
-    stampType: "star",
-    instantGameOver: true,
-    showExplanation: false,
+    questionCount: 10,
     isEndless: false,
-    questionFormat: "name" // 国旗を見て国名2択
+    stopOnWrong: true,
+    showHint: false,
+    stampType: "star",
+    optionType: "text"
   },
   endless: {
     key: "endless",
     label: "エンドレス",
-    stampType: "gold",
-    instantGameOver: true,
-    showExplanation: false,
+    questionCount: Infinity,
     isEndless: true,
-    questionFormat: "mixed" // 進行に応じて国旗2択・逆引きが混ざる
+    stopOnWrong: true,
+    showHint: false,
+    stampType: "gold",
+    optionType: "flag"
   }
 };
 
-export const DIFFICULTY_CONFIG = {
+export const DIFFICULTY_DEFS = {
   easy: {
     key: "easy",
-    label: "かんたん",
-    timeLimitSec: 12,
-    speedMultiplier: 0.88,
-    similarRate: 0.15,
-    maxTier: 1
+    label: "やさしい",
+    timeLimitSec: 10.0,
+    minTimeLimitSec: 6.5,
+    baseSpeed: 0.9
   },
   normal: {
     key: "normal",
     label: "ふつう",
-    timeLimitSec: 9,
-    speedMultiplier: 1.05,
-    similarRate: 0.55,
-    maxTier: 2
+    timeLimitSec: 7.5,
+    minTimeLimitSec: 4.5,
+    baseSpeed: 1.05
   },
   hard: {
     key: "hard",
     label: "むずかしい",
-    timeLimitSec: 6.5,
-    speedMultiplier: 1.25,
-    similarRate: 0.85,
-    maxTier: 3
+    timeLimitSec: 5.5,
+    minTimeLimitSec: 3.5,
+    baseSpeed: 1.25
   }
 };
-
-/**
- * 国コードから国旗SVGのパスを解決する
- */
-export function getFlagUrl(countryOrCode) {
-  if (!countryOrCode) return "";
-  if (typeof countryOrCode === "object") {
-    if (countryOrCode.flagUrl) return countryOrCode.flagUrl;
-    const code = String(countryOrCode.code || "").toLowerCase();
-    return code ? `assets/flags/${code}.svg` : "";
-  }
-  return `assets/flags/${String(countryOrCode).toLowerCase()}.svg`;
-}
 
 function shuffle(list) {
   const arr = [...list];
@@ -160,273 +100,377 @@ function shuffle(list) {
   return arr;
 }
 
-/**
- * 国データの項目ゆらぎを吸収して正規化
- */
 export function normalizeCountry(raw) {
-  const code = String(raw.code || raw.iso2 || "").toLowerCase();
+  const code = String(raw.code || raw.iso2 || raw.id || "").toLowerCase();
+  const name = raw.name || raw.nameJa || raw.jp || code.toUpperCase();
+  const kana = raw.kana || raw.reading || "";
+  const nameEn = raw.nameEn || raw.en || "";
   const region = raw.region || "asia";
+  const capital = raw.capital || raw.capitalJa || "―";
+  const flagUrl = raw.flagUrl || raw.flag || `https://flagcdn.com/${code}.svg`;
+  const hint = raw.hint || raw.feature || `${REGION_LABELS[region] || "世界"}にある国（首都：${capital}）`;
+  const trivia = raw.trivia || raw.origin || raw.description || `${name}の首都は${capital}です。`;
+  const souvenir = raw.souvenir || `${name}の記念バッジ`;
+  const similar = Array.isArray(raw.similar) ? raw.similar.map((s) => String(s).toLowerCase()) : [];
+  const colors = Array.isArray(raw.colors) ? raw.colors : [];
+  const tier = Number(raw.tier || raw.difficulty || 2);
+
   return {
     ...raw,
     code,
-    name: raw.name || raw.nameJa || code.toUpperCase(),
-    kana: raw.kana || raw.reading || "",
-    nameEn: raw.nameEn || raw.en || "",
-    capital: raw.capital || "—",
+    name,
+    kana,
+    nameEn,
     region,
     regionLabel: REGION_LABELS[region] || region,
-    difficulty: Number(raw.difficulty || raw.tier || 2),
-    similar: Array.isArray(raw.similar) ? raw.similar.map((s) => String(s).toLowerCase()) : [],
-    colors: Array.isArray(raw.colors) ? raw.colors : [],
-    trivia: raw.trivia || raw.description || raw.fact || `${raw.name || ""}の国旗です。`,
-    souvenir: raw.souvenir || `${raw.name || ""}の記念バッジ`,
-    flagUrl: getFlagUrl(raw)
+    capital,
+    flagUrl,
+    hint,
+    trivia,
+    souvenir,
+    similar,
+    colors,
+    tier
   };
 }
 
 export class QuizEngine {
-  /**
-   * @param {Array<Object>} rawCountries 197カ国データ配列
-   */
   constructor(rawCountries = []) {
     this.countries = rawCountries.map(normalizeCountry);
     this.byCode = new Map(this.countries.map((c) => [c.code, c]));
-    this.usedCodes = new Set();
-  }
-
-  getAllCountries() {
-    return this.countries;
+    this.session = null;
   }
 
   getCountry(code) {
     return this.byCode.get(String(code || "").toLowerCase()) || null;
   }
 
-  resetSession() {
-    this.usedCodes.clear();
+  getAllCountries() {
+    return this.countries;
   }
 
-  /**
-   * コース・難易度・苦手履歴から出題候補プールを抽出
-   */
-  buildPool({ courseKey = "mix", difficultyKey = "normal", passportMap = {} } = {}) {
-    const course = COURSE_CONFIG[courseKey] || COURSE_CONFIG.mix;
-    const diff = DIFFICULTY_CONFIG[difficultyKey] || DIFFICULTY_CONFIG.normal;
-
-    // 苦手リベンジコース：誤答履歴がある国を優先
-    if (course.key === "revenge") {
-      const weak = this.countries
-        .filter((c) => {
-          const rec = passportMap[c.code];
-          return rec && (rec.wrongCount > 0 || (rec.attempts > 0 && !rec.gold && !rec.blue));
-        })
-        .sort((a, b) => {
-          const wa = passportMap[a.code]?.wrongCount || 0;
-          const wb = passportMap[b.code]?.wrongCount || 0;
-          return wb - wa;
-        });
-
-      if (weak.length >= 4) return weak;
-      // 苦手が少ない場合は未制覇の国で補完
-      const unseen = this.countries.filter((c) => {
-        const rec = passportMap[c.code];
-        return !rec || (!rec.blue && !rec.gold && !rec.star);
-      });
-      return [...weak, ...shuffle(unseen)].slice(0, Math.max(15, weak.length));
-    }
-
-    let pool = course.region
-      ? this.countries.filter((c) => c.region === course.region)
-      : [...this.countries];
-
-    // かんたん・ふつうでは難易度帯を優先（件数が足りない地域は全件フォールバック）
-    const tiered = pool.filter((c) => c.difficulty <= diff.maxTier);
-    if (tiered.length >= course.questionCount) {
-      pool = tiered;
-    }
-
-    return pool;
-  }
-
-  /**
-   * 1問分の2択問題オブジェクトを生成
-   */
-  generateQuestion({
-    courseKey = "mix",
-    modeKey = "main",
-    difficultyKey = "normal",
-    questionIndex = 0,
-    passportMap = {}
+  startSession({
+    mode = "battle",
+    course = "mix",
+    difficulty = "normal",
+    weakCodes = [],
+    unlockedCodes = []
   } = {}) {
-    const mode = MODE_CONFIG[modeKey] || MODE_CONFIG.main;
-    const diff = DIFFICULTY_CONFIG[difficultyKey] || DIFFICULTY_CONFIG.normal;
-    const pool = this.buildPool({ courseKey, difficultyKey, passportMap });
+    const modeDef = MODE_DEFS[mode] || MODE_DEFS.battle;
+    const courseDef = COURSE_DEFS[course] || COURSE_DEFS.mix;
+    const diffDef = DIFFICULTY_DEFS[difficulty] || DIFFICULTY_DEFS.normal;
 
-    if (pool.length < 2) {
-      throw new Error("出題可能な国データが不足しています。");
+    const pool = this._buildPool({
+      courseDef,
+      difficulty: diffDef.key,
+      weakCodes,
+      unlockedCodes
+    });
+
+    this.session = {
+      mode: modeDef.key,
+      modeDef,
+      course: courseDef.key,
+      courseDef,
+      difficulty: diffDef.key,
+      diffDef,
+      pool,
+      usedCodes: new Set(),
+      index: 0,
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      results: [],
+      currentQuestion: null,
+      finished: false,
+      cleared: false
+    };
+
+    return this.session;
+  }
+
+  _buildPool({ courseDef, difficulty, weakCodes, unlockedCodes }) {
+    const weakSet = new Set((weakCodes || []).map((c) => String(c).toLowerCase()));
+    const unlockedSet = new Set((unlockedCodes || []).map((c) => String(c).toLowerCase()));
+
+    let candidates = [];
+    if (courseDef.key === "revenge") {
+      candidates = this.countries.filter((c) => weakSet.has(c.code));
+      if (candidates.length < 10) {
+        const extra = shuffle(this.countries.filter((c) => !weakSet.has(c.code))).slice(
+          0,
+          15 - candidates.length
+        );
+        candidates = [...shuffle(candidates), ...extra];
+      } else {
+        candidates = shuffle(candidates);
+      }
+      return candidates;
     }
 
-    // まだ出していない国を優先
-    let candidates = pool.filter((c) => !this.usedCodes.has(c.code));
-    if (candidates.length === 0) {
-      this.usedCodes.clear();
-      candidates = [...pool];
+    if (courseDef.region) {
+      candidates = this.countries.filter((c) => c.region === courseDef.region);
+    } else {
+      candidates = [...this.countries];
     }
 
-    // 学習・リベンジでは未制覇や誤答ありを少し優先
-    const target = this._pickTargetCountry(candidates, { modeKey, courseKey, passportMap });
-    this.usedCodes.add(target.code);
-
-    // ダミー選択肢（紛らわしい国旗を難易度に応じて選出）
-    const distractor = this._pickDistractor(target, diff);
-
-    // 出題形式を決定（国旗2択 or 逆引き国名2択）
-    let format = mode.questionFormat;
-    if (format === "mixed") {
-      format = questionIndex >= 4 && questionIndex % 3 === 2 ? "name" : "flag";
+    if (difficulty === "easy") {
+      const tier1 = shuffle(candidates.filter((c) => c.tier <= 1));
+      const rest = shuffle(candidates.filter((c) => c.tier > 1));
+      return [...tier1, ...rest];
     }
+
+    if (difficulty === "hard") {
+      const hardFirst = shuffle(candidates.filter((c) => c.tier >= 2 || c.similar.length > 0));
+      const rest = shuffle(candidates.filter((c) => c.tier < 2 && c.similar.length === 0));
+      return [...hardFirst, ...rest];
+    }
+
+    const unvisited = shuffle(candidates.filter((c) => !unlockedSet.has(c.code)));
+    const visited = shuffle(candidates.filter((c) => unlockedSet.has(c.code)));
+    const mixed = [];
+    let u = 0;
+    let v = 0;
+    while (u < unvisited.length || v < visited.length) {
+      if (u < unvisited.length) mixed.push(unvisited[u++]);
+      if (u < unvisited.length && Math.random() < 0.45) mixed.push(unvisited[u++]);
+      if (v < visited.length) mixed.push(visited[v++]);
+    }
+    return mixed;
+  }
+
+  nextQuestion() {
+    if (!this.session || this.session.finished) return null;
+
+    const s = this.session;
+    if (!s.modeDef.isEndless && s.index >= s.modeDef.questionCount) {
+      s.finished = true;
+      s.cleared = s.score === s.modeDef.questionCount || s.mode === "study";
+      return null;
+    }
+
+    let target = s.pool.find((c) => !s.usedCodes.has(c.code));
+    if (!target) {
+      s.usedCodes.clear();
+      s.pool = shuffle(s.pool.length > 0 ? s.pool : this.countries);
+      target = s.pool[0];
+    }
+    if (!target) return null;
+
+    s.usedCodes.add(target.code);
+    const distractor = this._pickDistractor(target, s.difficulty);
 
     const correctSide = Math.random() < 0.5 ? "left" : "right";
     const leftCountry = correctSide === "left" ? target : distractor;
     const rightCountry = correctSide === "right" ? target : distractor;
 
-    const toBoardOption = (country) =>
-      format === "flag"
-        ? {
-            type: "flag",
-            code: country.code,
-            flagUrl: country.flagUrl,
-            label: country.name
-          }
-        : {
-            type: "text",
-            code: country.code,
-            flagUrl: country.flagUrl,
-            label: country.name
-          };
+    const step = s.index;
+    const timePenalty = s.modeDef.isEndless
+      ? Math.min(step * 0.14, s.diffDef.timeLimitSec - s.diffDef.minTimeLimitSec)
+      : Math.min(step * 0.12, 1.4);
+    const timeLimitSec = Math.max(
+      s.diffDef.minTimeLimitSec,
+      Math.round((s.diffDef.timeLimitSec - timePenalty) * 10) / 10
+    );
+    const speedMultiplier = Math.min(1.85, s.diffDef.baseSpeed + step * 0.04);
 
-    // エンドレスは進行に応じて制限時間を段階的に短縮（最短4.8秒）
-    const timeLimitSec = mode.isEndless
-      ? Math.max(4.8, diff.timeLimitSec - Math.floor(questionIndex / 5) * 0.45)
-      : diff.timeLimitSec;
+    const isReverse = s.modeDef.optionType === "text";
+    const leftOption = isReverse
+      ? { type: "text", label: leftCountry.name, code: leftCountry.code, country: leftCountry }
+      : {
+          type: "flag",
+          flagUrl: leftCountry.flagUrl,
+          label: leftCountry.name,
+          code: leftCountry.code,
+          country: leftCountry
+        };
 
-    const speedMultiplier = mode.isEndless
-      ? Math.min(1.55, diff.speedMultiplier + questionIndex * 0.025)
-      : diff.speedMultiplier;
+    const rightOption = isReverse
+      ? { type: "text", label: rightCountry.name, code: rightCountry.code, country: rightCountry }
+      : {
+          type: "flag",
+          flagUrl: rightCountry.flagUrl,
+          label: rightCountry.name,
+          code: rightCountry.code,
+          country: rightCountry
+        };
 
-    return {
-      id: `${target.code}_${questionIndex}_${Date.now()}`,
-      index: questionIndex,
-      format, // "flag" | "name"
-      correctSide,
+    const question = {
+      number: s.index + 1,
+      total: s.modeDef.isEndless ? null : s.modeDef.questionCount,
+      mode: s.mode,
+      isReverse,
       target,
       distractor,
-      prompt: this._buildPrompt(target, format, difficultyKey),
-      leftOption: toBoardOption(leftCountry),
-      rightOption: toBoardOption(rightCountry),
+      correctSide,
+      leftOption,
+      rightOption,
+      promptTitle: isReverse ? "この国旗はどっちの国？" : target.name,
+      promptSub: isReverse
+        ? s.modeDef.showHint
+          ? `ヒント：${target.regionLabel}の地域`
+          : "国名を2択から選ぼう"
+        : s.modeDef.showHint
+          ? `ヒント：${target.hint}`
+          : `${target.regionLabel} ｜ 正しい国旗へ進め`,
+      promptFlagUrl: isReverse ? target.flagUrl : null,
       timeLimitSec,
-      speedMultiplier,
-      explanation: this._buildExplanation(target, distractor)
+      speedMultiplier
     };
+
+    s.currentQuestion = question;
+    s.index += 1;
+    return question;
   }
 
-  _pickTargetCountry(candidates, { modeKey, courseKey, passportMap }) {
-    if (courseKey === "revenge") {
-      // すでに誤答順ソート済みなので上位からランダム抽出
-      const topSlice = candidates.slice(0, Math.min(5, candidates.length));
-      return topSlice[Math.floor(Math.random() * topSlice.length)];
-    }
-
-    if (modeKey === "study") {
-      const unlearned = candidates.filter((c) => !passportMap[c.code]?.blue);
-      if (unlearned.length > 0 && Math.random() < 0.75) {
-        return unlearned[Math.floor(Math.random() * unlearned.length)];
-      }
-    }
-
-    return candidates[Math.floor(Math.random() * candidates.length)];
-  }
-
-  _pickDistractor(target, diff) {
+  _pickDistractor(target, difficulty) {
     const others = this.countries.filter((c) => c.code !== target.code);
+    if (others.length === 0) return target;
 
-    // 1. 類似国旗リスト（similar）からの優先選出
-    if (target.similar.length > 0 && Math.random() < diff.similarRate) {
-      const similarCountries = target.similar
+    if (difficulty === "hard") {
+      const similarMatches = target.similar
         .map((code) => this.byCode.get(code))
         .filter((c) => c && c.code !== target.code);
-      if (similarCountries.length > 0) {
-        return similarCountries[Math.floor(Math.random() * similarCountries.length)];
+      if (similarMatches.length > 0 && Math.random() < 0.78) {
+        return similarMatches[Math.floor(Math.random() * similarMatches.length)];
+      }
+
+      const colorOverlap = others.filter((c) => {
+        if (!target.colors.length || !c.colors.length) return false;
+        const shared = c.colors.filter((col) => target.colors.includes(col));
+        return shared.length >= 2;
+      });
+      if (colorOverlap.length > 0 && Math.random() < 0.75) {
+        return colorOverlap[Math.floor(Math.random() * colorOverlap.length)];
+      }
+
+      const sameRegion = others.filter((c) => c.region === target.region);
+      if (sameRegion.length > 0) {
+        return sameRegion[Math.floor(Math.random() * sameRegion.length)];
       }
     }
 
-    // 2. 色の一致数や同地域で紛らわしい候補をスコアリング
-    if (Math.random() < diff.similarRate) {
-      const scored = others
-        .map((c) => {
-          let score = 0;
-          if (c.region === target.region) score += 2;
-          if (target.colors.length > 0 && c.colors.length > 0) {
-            const common = c.colors.filter((col) => target.colors.includes(col)).length;
-            score += common * 2;
-          }
-          if (Math.abs(c.difficulty - target.difficulty) <= 1) score += 1;
-          return { country: c, score };
-        })
-        .filter((item) => item.score >= 3)
-        .sort((a, b) => b.score - a.score);
-
-      if (scored.length > 0) {
-        const top = scored.slice(0, Math.min(8, scored.length));
-        return top[Math.floor(Math.random() * top.length)].country;
+    if (difficulty === "easy") {
+      const easyPool = others.filter(
+        (c) => c.region !== target.region && !target.similar.includes(c.code)
+      );
+      if (easyPool.length > 0) {
+        return easyPool[Math.floor(Math.random() * easyPool.length)];
       }
     }
 
-    // 3. かんたんモードでは別地域の視覚的に区別しやすい国を優先
-    if (diff.key === "easy") {
-      const distinct = others.filter((c) => c.region !== target.region && c.difficulty <= 2);
-      if (distinct.length > 0) {
-        return distinct[Math.floor(Math.random() * distinct.length)];
+    if (Math.random() < 0.4) {
+      const sameRegion = others.filter((c) => c.region === target.region);
+      if (sameRegion.length > 0) {
+        return sameRegion[Math.floor(Math.random() * sameRegion.length)];
       }
     }
-
     return others[Math.floor(Math.random() * others.length)];
   }
 
-  _buildPrompt(target, format, difficultyKey) {
-    if (format === "name") {
-      return {
-        eyebrow: "逆引きクイズ：この国旗はどこの国？",
-        title: "国旗を見て正しい国名へ進め！",
-        sub: difficultyKey === "easy" ? `ヒント：${target.regionLabel}のくに` : `首都：${target.capital}`,
-        flagUrl: target.flagUrl
-      };
+  submitAnswer(chosenSide, elapsedMs = 0) {
+    if (!this.session || !this.session.currentQuestion) return null;
+
+    const s = this.session;
+    const q = s.currentQuestion;
+    const normalizedSide = chosenSide === "right" ? "right" : "left";
+    const isCorrect = normalizedSide === q.correctSide;
+
+    if (isCorrect) {
+      s.score += 1;
+      s.combo += 1;
+      s.maxCombo = Math.max(s.maxCombo, s.combo);
+    } else {
+      s.combo = 0;
     }
 
+    const record = {
+      question: q,
+      chosenSide: normalizedSide,
+      isCorrect,
+      elapsedMs
+    };
+    s.results.push(record);
+
+    const reachedEnd = !s.modeDef.isEndless && s.index >= s.modeDef.questionCount;
+    const failedStop = !isCorrect && s.modeDef.stopOnWrong;
+
+    if (failedStop) {
+      s.finished = true;
+      s.cleared = false;
+    } else if (reachedEnd) {
+      s.finished = true;
+      s.cleared = s.mode === "study" ? s.score >= Math.ceil(s.modeDef.questionCount * 0.6) : isCorrect;
+    }
+
+    const explanation = this._buildExplanation(q, isCorrect);
+
     return {
-      eyebrow: `${target.regionLabel}のくに`,
-      title: target.name,
-      sub:
-        difficultyKey === "easy"
-          ? `${target.kana ? `${target.kana} ／ ` : ""}首都：${target.capital}`
-          : `首都：${target.capital}`,
-      flagUrl: null
+      isCorrect,
+      chosenSide: normalizedSide,
+      correctSide: q.correctSide,
+      stampEarned: isCorrect ? s.modeDef.stampType : null,
+      score: s.score,
+      combo: s.combo,
+      finished: s.finished,
+      cleared: s.cleared,
+      target: q.target,
+      distractor: q.distractor,
+      explanation
     };
   }
 
-  _buildExplanation(target, distractor) {
-    const isSimilar = target.similar.includes(distractor.code);
-    const compareNote = isSimilar
-      ? `「${distractor.name}」と国旗がとても似ています。色や紋章の位置に注目して覚えよう！`
-      : `もう一方の選択肢は「${distractor.name}（${distractor.regionLabel}）」の国旗でした。`;
+  _buildExplanation(question, isCorrect) {
+    const { target, distractor } = question;
+    const isSimilar =
+      target.similar.includes(distractor.code) || distractor.similar.includes(target.code);
+
+    const comparisonNote = isSimilar
+      ? `もう一方の「${distractor.name}」とは国旗のデザインが似ているため注意が必要です。`
+      : `もう一方の選択肢は「${distractor.name}」（${distractor.regionLabel}・首都：${distractor.capital}）でした。`;
 
     return {
-      target,
-      distractor,
-      headline: `${target.name}（${target.regionLabel}）`,
+      headline: isCorrect ? `正解：${target.name}` : `不正解：正解は「${target.name}」`,
+      countryName: target.name,
+      nameEn: target.nameEn,
+      regionLabel: target.regionLabel,
       capital: target.capital,
+      flagUrl: target.flagUrl,
       trivia: target.trivia,
-      compareNote
+      comparisonNote,
+      distractorName: distractor.name,
+      distractorFlagUrl: distractor.flagUrl
+    };
+  }
+
+  getSessionSummary() {
+    if (!this.session) return null;
+    const s = this.session;
+    const total = s.modeDef.isEndless ? s.results.length : s.modeDef.questionCount;
+
+    let souvenirCountry = null;
+    if (s.cleared || (s.modeDef.isEndless && s.score >= 10)) {
+      const correctTargets = s.results.filter((r) => r.isCorrect).map((r) => r.question.target);
+      if (correctTargets.length > 0) {
+        souvenirCountry = correctTargets[correctTargets.length - 1];
+      }
+    }
+
+    return {
+      mode: s.mode,
+      modeLabel: s.modeDef.label,
+      course: s.course,
+      courseLabel: s.courseDef.label,
+      difficulty: s.difficulty,
+      difficultyLabel: s.diffDef.label,
+      isEndless: s.modeDef.isEndless,
+      score: s.score,
+      total,
+      maxCombo: s.maxCombo,
+      cleared: s.cleared,
+      results: s.results,
+      souvenirCountry,
+      souvenirName: souvenirCountry ? souvenirCountry.souvenir : null
     };
   }
 }
