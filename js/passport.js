@@ -1,506 +1,480 @@
-/**
- * js/passport.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * 197カ国パスポート図鑑・国旗辞典・プロフィール別ランキングUI
- */
+/* ==========================================================================
+   js/passport.js
+   トロッコアドベンチャー：ワールドフラッグ197
+   パスポート図鑑エンジン
+   - 3段階スタンプ連動（学習モード正解=青 / 本戦正解=金 / 逆トロッコ正解=星）
+   - 地域別制覇率ゲージ
+   - ケッペン気候区分フィルター＆地理タグ検索（内陸国・島国・赤道直下・ミニ国家・激似あり）
+   - 獲得お土産ギャラリー＆解放済み地理ことば辞典
+   ========================================================================== */
 
-import { REGION_LABELS } from "./quiz.js";
-import { ShareEngine } from "./share.js";
-import { AudioEngine } from "./audio.js";
+(function (global) {
+  "use strict";
 
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+  /* 地理学上の内陸国コード一覧（二重内陸国ウズベキスタン・リヒテンシュタイン含む） */
+  const LANDLOCKED_CODES = new Set([
+    "mn", "la", "np", "bt", "kz", "uz", "kg", "tj", "tm", "am", "az", "af",
+    "ch", "at", "lu", "cz", "sk", "hu", "by", "md", "rs", "mk", "xk", "sm",
+    "va", "li", "ad", "bo", "py", "et", "ss", "ug", "rw", "bi", "ls", "sz",
+    "zw", "zm", "mw", "cf", "td", "ml", "bf", "ne"
+  ]);
 
-export class PassportUI {
-  /**
-   * @param {Object} deps
-   * @param {HTMLElement} deps.container パスポート画面の描画コンテナ
-   * @param {Array<Object>} deps.countries 正規化済み197カ国配列
-   * @param {Object} deps.storageAdapter セーブデータアクセス用アダプタ
-   * @param {Function} deps.onAvatarChange マイ国旗変更時のコールバック
-   * @param {Function} deps.onToast トースト通知コールバック
-   */
-  constructor({ container, countries, storageAdapter, onAvatarChange, onToast }) {
-    this.container = container;
-    this.countries = countries || [];
-    this.byCode = new Map(this.countries.map((c) => [c.code, c]));
-    this.storage = storageAdapter;
-    this.onAvatarChange = onAvatarChange || (() => {});
-    this.onToast = onToast || (() => {});
+  /* 島国・群島国家コード一覧 */
+  const ISLAND_CODES = new Set([
+    "jp", "id", "ph", "sg", "bn", "tl", "lk", "mv", "bh", "cy",
+    "gb", "ie", "is", "mt",
+    "cu", "jm", "ht", "do", "bs", "tt", "bb", "lc", "vc", "gd", "ag", "dm", "kn",
+    "nz", "pg", "fj", "sb", "vu", "ws", "to", "fm", "pw", "mh", "ki", "tv", "nr", "ck", "nu",
+    "mg", "mu", "sc", "km", "st", "cv"
+  ]);
 
-    this.state = {
-      activeTab: "atlas", // "atlas" | "ranking"
-      regionFilter: "all",
-      statusFilter: "all", // "all" | "unlocked" | "locked" | "weak" | "souvenir"
-      searchQuery: "",
-      selectedCode: null
+  /* 赤道が通過する国・赤道直下エリア（緯度±6度以内） */
+  const EQUATOR_CODES = new Set([
+    "ec", "co", "br", "st", "ga", "cg", "cd", "ug", "ke", "so", "mv", "id", "ki",
+    "sg", "my", "bn", "pw", "nr", "sc", "gq", "cm", "cf", "ss", "rw", "bi", "tz", "sl", "lr", "ci", "gh", "tg", "bj", "ng"
+  ]);
+
+  /* ミニ国家（面積約3,000平方キロメートル以下の小国・都市国家） */
+  const MICROSTATE_CODES = new Set([
+    "va", "mc", "nr", "tv", "sm", "li", "mh", "kn", "mv", "mt", "gd", "vc",
+    "bb", "ag", "sc", "pw", "ad", "lc", "fm", "sg", "to", "dm", "bh", "ki",
+    "st", "km", "mu", "lu"
+  ]);
+
+  function stripEmoji(text) {
+    if (!text) return "";
+    return String(text)
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  function escapeHtml(str) {
+    if (global.GlossaryHelper && typeof global.GlossaryHelper.escapeHtml === "function") {
+      return global.GlossaryHelper.escapeHtml(str);
+    }
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  /* ----------------------------------------------------------------------
+     プロフィールのスタンプ情報取得（複数データ形式の安全吸収）
+     ---------------------------------------------------------------------- */
+  function normalizeStampRecord(raw) {
+    if (!raw) {
+      return { study: false, battle: false, reverse: false, souvenir: false };
+    }
+    return {
+      study: Boolean(raw.study || (raw.mastery && raw.mastery >= 1)),
+      battle: Boolean(raw.battle || (raw.mastery && raw.mastery >= 2)),
+      reverse: Boolean(raw.reverse || (raw.mastery && raw.mastery >= 3)),
+      souvenir: Boolean(raw.souvenir || raw.souvenirUnlocked)
     };
   }
 
-  /**
-   * 現在のアクティブプロフィールの図鑑統計を計算する
-   */
-  computeStats(profile = this.storage.getActiveProfile()) {
-    const progress = profile?.progress || {};
-    const totalCountries = this.countries.length;
+  function isCountryUnlocked(stamp) {
+    return Boolean(stamp && (stamp.study || stamp.battle || stamp.reverse));
+  }
 
-    let unlockedCount = 0;
-    let blueCount = 0;
-    let goldCount = 0;
-    let starCount = 0;
-    let souvenirCount = 0;
+  /* ----------------------------------------------------------------------
+     地理タグ判定ヘルパー
+     ---------------------------------------------------------------------- */
+  function matchesGeoTag(country, tag) {
+    if (!tag || tag === "ALL") return true;
+    const code = country.code;
+    if (tag === "landlocked") return LANDLOCKED_CODES.has(code);
+    if (tag === "island") return ISLAND_CODES.has(code);
+    if (tag === "equator") return EQUATOR_CODES.has(code) || Math.abs(Number(country.lat)) <= 5.5;
+    if (tag === "microstate") return MICROSTATE_CODES.has(code);
+    if (tag === "similar") return Array.isArray(country.similar) && country.similar.length > 0;
+    return true;
+  }
 
-    const byRegion = {};
-    for (const [key, label] of Object.entries(REGION_LABELS)) {
-      byRegion[key] = { key, label, unlocked: 0, total: 0 };
-    }
+  /* ----------------------------------------------------------------------
+     地域別制覇率ゲージの計算＆描画
+     ---------------------------------------------------------------------- */
+  function computeProgressStats(stampsMap) {
+    const allCountries = global.CountryData ? global.CountryData.getAll() : [];
+    const regions = ["アジア", "中東", "ヨーロッパ", "北中米", "南米", "オセアニア", "アフリカ"];
 
-    for (const c of this.countries) {
-      if (byRegion[c.region]) {
-        byRegion[c.region].total += 1;
+    let totalUnlocked = 0;
+    const regionStats = {};
+    regions.forEach(function (r) {
+      regionStats[r] = { region: r, total: 0, unlocked: 0, percent: 0 };
+    });
+
+    allCountries.forEach(function (c) {
+      const st = normalizeStampRecord(stampsMap[c.code]);
+      const unlocked = isCountryUnlocked(st);
+      if (unlocked) totalUnlocked++;
+
+      if (!regionStats[c.region]) {
+        regionStats[c.region] = { region: c.region, total: 0, unlocked: 0, percent: 0 };
       }
-      const rec = progress[c.code];
-      if (!rec) continue;
+      regionStats[c.region].total += 1;
+      if (unlocked) regionStats[c.region].unlocked += 1;
+    });
 
-      const hasAnyStamp = Boolean(rec.blue || rec.gold || rec.star || rec.correct > 0);
-      if (hasAnyStamp) {
-        unlockedCount += 1;
-        if (byRegion[c.region]) byRegion[c.region].unlocked += 1;
-      }
-      if (rec.blue) blueCount += 1;
-      if (rec.gold) goldCount += 1;
-      if (rec.star) starCount += 1;
-      if (rec.souvenir) souvenirCount += 1;
-    }
+    regions.forEach(function (r) {
+      const info = regionStats[r];
+      info.percent = info.total > 0 ? Math.round((info.unlocked / info.total) * 100) : 0;
+    });
 
-    const completionRate =
-      totalCountries > 0 ? Math.round((unlockedCount / totalCountries) * 1000) / 10 : 0;
+    const totalCount = allCountries.length || 197;
+    const totalPercent = totalCount > 0 ? Math.round((totalUnlocked / totalCount) * 100) : 0;
 
     return {
-      totalCountries,
-      unlockedCount,
-      completionRate,
-      blueCount,
-      goldCount,
-      starCount,
-      souvenirCount,
-      byRegion
+      totalCount: totalCount,
+      totalUnlocked: totalUnlocked,
+      totalPercent: totalPercent,
+      regions: regions.map(function (r) {
+        return regionStats[r];
+      })
     };
   }
 
-  render() {
-    if (!this.container) return;
+  function renderRegionSummary(containerEl, stampsMap) {
+    if (!containerEl) return;
+    const stats = computeProgressStats(stampsMap);
 
-    const profile = this.storage.getActiveProfile();
-    const stats = this.computeStats(profile);
+    let html =
+      '<div class="region-progress-card">' +
+      '<div class="region-progress-top">' +
+      "<span>世界全体制覇率</span>" +
+      "<span>" + stats.totalUnlocked + " / " + stats.totalCount + "カ国（" + stats.totalPercent + "%）</span>" +
+      "</div>" +
+      '<div class="progress-bar-track">' +
+      '<div class="progress-bar-fill" style="width:' + stats.totalPercent + '%; background:#ea580c;"></div>' +
+      "</div>" +
+      "</div>";
 
-    this.container.innerHTML = `
-      <div class="passport-shell">
-        <div class="passport-summary-card">
-          <div class="passport-summary-top">
-            <div>
-              <div class="passport-owner">${escapeHtml(profile.name)} のパスポート</div>
-              <div class="passport-rate">
-                <strong>${stats.unlockedCount}</strong> / ${stats.totalCountries} カ国制覇（${stats.completionRate}%）
-              </div>
-            </div>
-            <button type="button" class="btn btn-accent btn-sm" data-action="share-passport">
-              📸 達成カードをシェア
-            </button>
-          </div>
-          <div class="passport-progress-bar">
-            <div class="passport-progress-fill" style="width:${stats.completionRate}%"></div>
-          </div>
-          <div class="passport-stamp-totals">
-            <span class="stamp-pill stamp-blue">🔵 学習 ${stats.blueCount}</span>
-            <span class="stamp-pill stamp-gold">🟡 本戦 ${stats.goldCount}</span>
-            <span class="stamp-pill stamp-star">⭐ 逆引き ${stats.starCount}</span>
-            <span class="stamp-pill stamp-souvenir">🎁 お土産 ${stats.souvenirCount}</span>
-          </div>
-        </div>
+    stats.regions.forEach(function (item) {
+      html +=
+        '<div class="region-progress-card">' +
+        '<div class="region-progress-top">' +
+        "<span>" + escapeHtml(item.region) + "</span>" +
+        "<span>" + item.unlocked + " / " + item.total + "（" + item.percent + "%）</span>" +
+        "</div>" +
+        '<div class="progress-bar-track">' +
+        '<div class="progress-bar-fill" style="width:' + item.percent + '%;"></div>' +
+        "</div>" +
+        "</div>";
+    });
 
-        <div class="passport-tabs">
-          <button type="button" class="tab-btn ${this.state.activeTab === "atlas" ? "is-active" : ""}" data-tab="atlas">
-            📘 国旗図鑑・辞典
-          </button>
-          <button type="button" class="tab-btn ${this.state.activeTab === "ranking" ? "is-active" : ""}" data-tab="ranking">
-            🏆 ランキング
-          </button>
-        </div>
-
-        <div class="passport-body">
-          ${this.state.activeTab === "atlas" ? this._renderAtlasHtml(profile, stats) : this._renderRankingHtml()}
-        </div>
-      </div>
-      ${this.state.selectedCode ? this._renderDetailModalHtml(this.state.selectedCode, profile) : ""}
-    `;
-
-    this._bindEvents();
+    containerEl.innerHTML = html;
   }
 
-  _renderAtlasHtml(profile, stats) {
-    const filtered = this._getFilteredCountries(profile);
-    const regionButtons = [
-      { key: "all", label: `すべて (${stats.totalCountries})` },
-      ...Object.values(stats.byRegion).map((r) => ({
-        key: r.key,
-        label: `${r.label} (${r.unlocked}/${r.total})`
-      }))
-    ];
+  /* ----------------------------------------------------------------------
+     サブタブ1：全197カ国スタンプ帳の描画
+     ---------------------------------------------------------------------- */
+  function renderCountriesGrid(gridEl, stampsMap, filters, onSelectCountry) {
+    if (!gridEl) return;
+    const allCountries = global.CountryData ? global.CountryData.getAll() : [];
+    const q = String((filters && filters.query) || "").trim().toLowerCase();
+    const region = (filters && filters.region) || "ALL";
+    const climate = (filters && filters.climate) || "ALL";
+    const tag = (filters && filters.tag) || "ALL";
 
-    const statusButtons = [
-      { key: "all", label: "全て" },
-      { key: "unlocked", label: "制覇済" },
-      { key: "locked", label: "未制覇" },
-      { key: "weak", label: "苦手" },
-      { key: "souvenir", label: "お土産済" }
-    ];
-
-    const progress = profile?.progress || {};
-    const cardsHtml =
-      filtered.length === 0
-        ? `<div class="passport-empty">条件に一致する国が見つかりませんでした。</div>`
-        : filtered
-            .map((c) => {
-              const rec = progress[c.code] || {};
-              const unlocked = Boolean(rec.blue || rec.gold || rec.star || rec.correct > 0);
-              const isWeak = (rec.wrong || 0) > (rec.correct || 0);
-              const isAvatar = profile.avatarCode === c.code;
-              return `
-                <button type="button" class="flag-card ${unlocked ? "is-unlocked" : "is-locked"}" data-code="${escapeHtml(c.code)}">
-                  <div class="flag-card-img-wrap">
-                    <img src="${escapeHtml(c.flagUrl)}" alt="${escapeHtml(c.name)}" loading="lazy" />
-                    ${isAvatar ? `<span class="flag-avatar-tag">MY</span>` : ""}
-                    ${isWeak ? `<span class="flag-weak-tag">苦手</span>` : ""}
-                  </div>
-                  <div class="flag-card-name">${escapeHtml(c.name)}</div>
-                  <div class="flag-card-stamps">
-                    <span class="${rec.blue ? "on" : "off"}" title="学習スタンプ">●</span>
-                    <span class="${rec.gold ? "on" : "off"}" title="本戦スタンプ">●</span>
-                    <span class="${rec.star ? "on" : "off"}" title="逆引きスタンプ">★</span>
-                    ${rec.souvenir ? `<span class="souvenir-dot" title="お土産取得済">🎁</span>` : ""}
-                  </div>
-                </button>
-              `;
-            })
-            .join("");
-
-    return `
-      <div class="passport-controls">
-        <input
-          type="search"
-          class="passport-search-input"
-          placeholder="国名・首都・英語名で検索..."
-          value="${escapeHtml(this.state.searchQuery)}"
-          data-role="search-input"
-        />
-        <div class="chip-row" data-role="region-chips">
-          ${regionButtons
-            .map(
-              (b) => `
-              <button type="button" class="chip-btn ${this.state.regionFilter === b.key ? "is-active" : ""}" data-region="${b.key}">
-                ${escapeHtml(b.label)}
-              </button>
-            `
-            )
-            .join("")}
-        </div>
-        <div class="chip-row" data-role="status-chips">
-          ${statusButtons
-            .map(
-              (b) => `
-              <button type="button" class="chip-btn chip-sub ${this.state.statusFilter === b.key ? "is-active" : ""}" data-status="${b.key}">
-                ${escapeHtml(b.label)}
-              </button>
-            `
-            )
-            .join("")}
-        </div>
-      </div>
-      <div class="passport-count-note">${filtered.length} カ国を表示中</div>
-      <div class="flag-grid">${cardsHtml}</div>
-    `;
-  }
-
-  _renderRankingHtml() {
-    const profiles = this.storage.getAllProfiles();
-    const ranked = profiles
-      .map((p) => {
-        const st = this.computeStats(p);
-        return {
-          id: p.id,
-          name: p.name,
-          avatarCode: p.avatarCode || "jp",
-          unlockedCount: st.unlockedCount,
-          completionRate: st.completionRate,
-          endlessBest: Number(p.records?.endlessBest || 0),
-          clearedCourses: Object.keys(p.records?.clearedCourses || {}).length,
-          souvenirCount: st.souvenirCount
-        };
-      })
-      .sort((a, b) => b.endlessBest - a.endlessBest || b.unlockedCount - a.unlockedCount);
-
-    const activeId = this.storage.getActiveProfile()?.id;
-
-    return `
-      <div class="ranking-panel">
-        <p class="ranking-lead">この端末に登録されているプレイヤーの記録ランキングです。</p>
-        <div class="ranking-list">
-          ${ranked
-            .map((r, idx) => {
-              const avatarCountry = this.byCode.get(r.avatarCode);
-              const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
-              return `
-                <div class="ranking-row ${r.id === activeId ? "is-self" : ""}">
-                  <div class="ranking-rank">${medal}</div>
-                  <div class="ranking-avatar">
-                    ${
-                      avatarCountry
-                        ? `<img src="${escapeHtml(avatarCountry.flagUrl)}" alt="${escapeHtml(avatarCountry.name)}" />`
-                        : "🌍"
-                    }
-                  </div>
-                  <div class="ranking-info">
-                    <div class="ranking-name">${escapeHtml(r.name)}</div>
-                    <div class="ranking-sub">
-                      制覇 ${r.unlockedCount}/197（${r.completionRate}%） ｜ お土産 ${r.souvenirCount}
-                    </div>
-                  </div>
-                  <div class="ranking-score">
-                    <div class="ranking-score-val">${r.endlessBest}問</div>
-                    <div class="ranking-score-label">エンドレス最高</div>
-                  </div>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      </div>
-    `;
-  }
-
-  _renderDetailModalHtml(code, profile) {
-    const c = this.byCode.get(code);
-    if (!c) return "";
-    const rec = profile?.progress?.[c.code] || {};
-    const attempts = (rec.correct || 0) + (rec.wrong || 0);
-    const rate = attempts > 0 ? Math.round(((rec.correct || 0) / attempts) * 100) : 0;
-    const isAvatar = profile.avatarCode === c.code;
-
-    const similarCountries = c.similar
-      .map((sc) => this.byCode.get(sc))
-      .filter(Boolean);
-
-    return `
-      <div class="detail-backdrop" data-action="close-detail">
-        <div class="detail-modal" role="dialog" aria-modal="true" data-stop-propagation="true">
-          <button type="button" class="detail-close-btn" data-action="close-detail" aria-label="閉じる">✕</button>
-
-          <div class="detail-flag-box">
-            <img src="${escapeHtml(c.flagUrl)}" alt="${escapeHtml(c.name)}" />
-          </div>
-
-          <h3 class="detail-title">${escapeHtml(c.name)}</h3>
-          <div class="detail-subtitle">${escapeHtml(c.nameEn)} ｜ ${escapeHtml(c.regionLabel)}</div>
-
-          <div class="detail-meta-grid">
-            <div class="detail-meta-item">
-              <span>首都</span>
-              <strong>${escapeHtml(c.capital)}</strong>
-            </div>
-            <div class="detail-meta-item">
-              <span>正答率</span>
-              <strong>${attempts > 0 ? `${rate}% (${rec.correct || 0}/${attempts})` : "未挑戦"}</strong>
-            </div>
-            <div class="detail-meta-item">
-              <span>ご当地お土産</span>
-              <strong>${rec.souvenir ? `🎁 ${escapeHtml(c.souvenir)}` : "未獲得（クリアで解放）"}</strong>
-            </div>
-          </div>
-
-          <div class="detail-stamps-row">
-            <span class="stamp-pill ${rec.blue ? "stamp-blue" : "stamp-off"}">🔵 学習</span>
-            <span class="stamp-pill ${rec.gold ? "stamp-gold" : "stamp-off"}">🟡 本戦</span>
-            <span class="stamp-pill ${rec.star ? "stamp-star" : "stamp-off"}">⭐ 逆引き</span>
-          </div>
-
-          <div class="detail-trivia">
-            <strong>国旗のポイント・豆知識</strong>
-            <p>${escapeHtml(c.trivia)}</p>
-          </div>
-
-          ${
-            similarCountries.length > 0
-              ? `
-            <div class="detail-similar">
-              <strong>似ている国旗に注意！</strong>
-              <div class="detail-similar-list">
-                ${similarCountries
-                  .map(
-                    (sc) => `
-                  <button type="button" class="similar-chip" data-code="${escapeHtml(sc.code)}">
-                    <img src="${escapeHtml(sc.flagUrl)}" alt="${escapeHtml(sc.name)}" />
-                    <span>${escapeHtml(sc.name)}</span>
-                  </button>
-                `
-                  )
-                  .join("")}
-              </div>
-            </div>
-          `
-              : ""
-          }
-
-          <div class="detail-actions">
-            <button type="button" class="btn ${isAvatar ? "btn-secondary" : "btn-primary"}" data-action="set-avatar" data-code="${escapeHtml(c.code)}">
-              ${isAvatar ? "✅ 現在のマイ国旗" : "🚩 マイ国旗に設定"}
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  _getFilteredCountries(profile) {
-    const progress = profile?.progress || {};
-    const q = this.state.searchQuery.trim().toLowerCase();
-
-    return this.countries.filter((c) => {
-      if (this.state.regionFilter !== "all" && c.region !== this.state.regionFilter) {
-        return false;
+    const filtered = allCountries.filter(function (c) {
+      if (region !== "ALL" && c.region !== region) return false;
+      if (climate !== "ALL") {
+        const major = String(c.koppen || "").charAt(0).toUpperCase();
+        if (major !== climate) return false;
       }
-
-      const rec = progress[c.code] || {};
-      const unlocked = Boolean(rec.blue || rec.gold || rec.star || rec.correct > 0);
-      const isWeak = (rec.wrong || 0) > (rec.correct || 0);
-
-      if (this.state.statusFilter === "unlocked" && !unlocked) return false;
-      if (this.state.statusFilter === "locked" && unlocked) return false;
-      if (this.state.statusFilter === "weak" && !isWeak) return false;
-      if (this.state.statusFilter === "souvenir" && !rec.souvenir) return false;
-
+      if (!matchesGeoTag(c, tag)) return false;
       if (q) {
-        const hay = `${c.name} ${c.kana} ${c.nameEn} ${c.capital} ${c.code}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        const hitName = c.name.toLowerCase().indexOf(q) !== -1;
+        const hitKana = c.kana.indexOf(q) !== -1;
+        const hitCap = c.capital.toLowerCase().indexOf(q) !== -1;
+        if (!hitName && !hitKana && !hitCap) return false;
       }
-
       return true;
     });
+
+    if (filtered.length === 0) {
+      gridEl.innerHTML =
+        '<div class="geo-card"><p class="geo-section-body">条件に一致する国が見つかりませんでした。フィルターを「すべて」に戻してお試しください。</p></div>';
+      return;
+    }
+
+    gridEl.innerHTML = filtered
+      .map(function (c) {
+        const st = normalizeStampRecord(stampsMap[c.code]);
+        const unlocked = isCountryUnlocked(st);
+        const majorClimate = String(c.koppen || "C").charAt(0).toUpperCase();
+
+        let stampsHtml = "";
+        if (unlocked) {
+          if (st.study) stampsHtml += '<span class="stamp-badge stamp-blue">学習済</span>';
+          if (st.battle) stampsHtml += '<span class="stamp-badge stamp-gold">本戦制覇</span>';
+          if (st.reverse) stampsHtml += '<span class="stamp-badge stamp-star">逆トロッコ星</span>';
+        } else {
+          stampsHtml = '<span class="geo-tag-badge">未発見</span>';
+        }
+
+        return (
+          '<button type="button" class="passport-country-tile ' +
+          (unlocked ? "is-unlocked" : "is-locked") +
+          '" data-country-code="' +
+          escapeHtml(c.code) +
+          '">' +
+          '<img class="passport-tile-flag" src="' +
+          escapeHtml(c.flagUrl) +
+          '" alt="' +
+          escapeHtml(unlocked ? c.name : "未発見の国旗") +
+          '" loading="lazy" />' +
+          "<strong>" +
+          escapeHtml(unlocked ? c.name : "No." + c.index + " 未発見") +
+          "</strong>" +
+          "<span>" +
+          escapeHtml(c.region + " ｜ 気候 " + majorClimate) +
+          "</span>" +
+          '<div class="stamp-row">' +
+          stampsHtml +
+          "</div>" +
+          "</button>"
+        );
+      })
+      .join("");
+
+    gridEl.onclick = function (ev) {
+      const tile = ev.target.closest(".passport-country-tile");
+      if (!tile) return;
+      const code = tile.getAttribute("data-country-code");
+      const st = normalizeStampRecord(stampsMap[code]);
+      if (!isCountryUnlocked(st)) {
+        if (typeof onSelectCountry === "function") {
+          onSelectCountry(code, false);
+        }
+        return;
+      }
+      if (typeof onSelectCountry === "function") {
+        onSelectCountry(code, true);
+      }
+    };
   }
 
-  _bindEvents() {
-    if (!this.container) return;
+  /* ----------------------------------------------------------------------
+     サブタブ2：獲得お土産ギャラリーの描画
+     ---------------------------------------------------------------------- */
+  function renderSouvenirsGrid(gridEl, stampsMap, unlockedSouvenirsMap) {
+    if (!gridEl) return;
+    const allCountries = global.CountryData ? global.CountryData.getAll() : [];
+    const extraMap = unlockedSouvenirsMap || {};
 
-    // タブ切替
-    this.container.querySelectorAll("[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.state.activeTab = btn.dataset.tab;
-        this.render();
-      });
+    const unlockedList = [];
+    const lockedList = [];
+
+    allCountries.forEach(function (c) {
+      const st = normalizeStampRecord(stampsMap[c.code]);
+      const hasSouvenir = Boolean(st.souvenir || extraMap[c.code]);
+      if (hasSouvenir) {
+        unlockedList.push(c);
+      } else {
+        lockedList.push(c);
+      }
     });
 
-    // 地域フィルター
-    this.container.querySelectorAll("[data-region]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.state.regionFilter = btn.dataset.region;
-        this.render();
-      });
-    });
+    const combined = unlockedList.concat(lockedList);
+    gridEl.innerHTML = combined
+      .map(function (c) {
+        const st = normalizeStampRecord(stampsMap[c.code]);
+        const hasSouvenir = Boolean(st.souvenir || extraMap[c.code]);
+        const cleanSouvenir = stripEmoji(c.souvenir);
 
-    // 状態フィルター
-    this.container.querySelectorAll("[data-status]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.state.statusFilter = btn.dataset.status;
-        this.render();
-      });
-    });
-
-    // 検索入力
-    const searchInput = this.container.querySelector('[data-role="search-input"]');
-    if (searchInput) {
-      searchInput.addEventListener("input", (e) => {
-        this.state.searchQuery = e.target.value;
-        const pos = e.target.selectionStart;
-        this.render();
-        const nextInput = this.container.querySelector('[data-role="search-input"]');
-        if (nextInput) {
-          nextInput.focus();
-          if (typeof pos === "number") nextInput.setSelectionRange(pos, pos);
+        if (hasSouvenir) {
+          return (
+            '<article class="souvenir-tile">' +
+            '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">' +
+            '<img class="chip-flag" style="width:48px;height:32px;" src="' +
+            escapeHtml(c.flagUrl) +
+            '" alt="' +
+            escapeHtml(c.name) +
+            '" />' +
+            "<div><strong>" +
+            escapeHtml(cleanSouvenir) +
+            "</strong><br /><span>" +
+            escapeHtml(c.name + "（" + c.region + "）") +
+            "</span></div>" +
+            "</div>" +
+            "<p>" +
+            escapeHtml("首都：" + c.capital + " ／ 特産：" + stripEmoji(c.product)) +
+            "</p>" +
+            "</article>"
+          );
         }
-      });
-    }
 
-    // 国カードクリック / 類似国旗クリック
-    this.container.querySelectorAll("[data-code]").forEach((el) => {
-      if (el.dataset.action === "set-avatar") return;
-      el.addEventListener("click", () => {
-        AudioEngine.playButton();
-        this.state.selectedCode = el.dataset.code;
-        this.render();
-      });
-    });
-
-    // モーダル閉じる
-    this.container.querySelectorAll('[data-action="close-detail"]').forEach((el) => {
-      el.addEventListener("click", (e) => {
-        if (e.target !== el) return;
-        AudioEngine.playButton();
-        this.state.selectedCode = null;
-        this.render();
-      });
-    });
-
-    // マイ国旗設定
-    const setAvatarBtn = this.container.querySelector('[data-action="set-avatar"]');
-    if (setAvatarBtn) {
-      setAvatarBtn.addEventListener("click", () => {
-        const code = setAvatarBtn.dataset.code;
-        AudioEngine.playStamp();
-        this.storage.setAvatarCode(code);
-        this.onAvatarChange(code);
-        this.onToast("マイ国旗を更新しました！");
-        this.render();
-      });
-    }
-
-    // パスポート達成カードシェア
-    const shareBtn = this.container.querySelector('[data-action="share-passport"]');
-    if (shareBtn) {
-      shareBtn.addEventListener("click", async () => {
-        AudioEngine.playButton();
-        shareBtn.disabled = true;
-        try {
-          const profile = this.storage.getActiveProfile();
-          const stats = this.computeStats(profile);
-          const avatar = this.byCode.get(profile.avatarCode || "jp");
-          const blob = await ShareEngine.createPassportCardBlob({
-            playerName: profile.name,
-            stats,
-            endlessBest: Number(profile.records?.endlessBest || 0),
-            avatarFlagUrl: avatar?.flagUrl || null
-          });
-          const res = await ShareEngine.shareOrDownload(blob, {
-            filename: `passport_197_${profile.id}.png`,
-            title: "ワールドフラッグ197 パスポート達成記録",
-            text: `${profile.name}のパスポート：世界${stats.unlockedCount}/197カ国制覇（${stats.completionRate}%）！ #ワールドフラッグ197`
-          });
-          this.onToast(res.message);
-        } catch (err) {
-          console.error(err);
-          this.onToast("達成カードの生成に失敗しました。");
-        } finally {
-          shareBtn.disabled = false;
-        }
-      });
-    }
+        return (
+          '<article class="souvenir-tile is-locked">' +
+          "<strong>未獲得のお土産（No." + c.index + "）</strong>" +
+          "<p>" +
+          escapeHtml(c.region + "エリアのトロッコクリアや学習で手に入ります。") +
+          "</p>" +
+          "</article>"
+        );
+      })
+      .join("");
   }
-}
+
+  /* ----------------------------------------------------------------------
+     サブタブ3：解放済み地理ことば辞典の描画
+     ---------------------------------------------------------------------- */
+  function renderGlossaryGrid(gridEl, unlockedGlossaryIds, onOpenTerm) {
+    if (!gridEl) return;
+    const allTerms = global.GlossaryHelper ? global.GlossaryHelper.getAllTerms() : [];
+    const unlockedSet = new Set(Array.isArray(unlockedGlossaryIds) ? unlockedGlossaryIds : []);
+
+    const renderRich =
+      global.GlossaryHelper && typeof global.GlossaryHelper.renderRuby === "function"
+        ? global.GlossaryHelper.renderRuby
+        : escapeHtml;
+
+    gridEl.innerHTML = allTerms
+      .map(function (item) {
+        const unlocked = unlockedSet.has(item.id);
+        if (unlocked) {
+          return (
+            '<article class="glossary-card">' +
+            '<span class="geo-tag-badge">' +
+            escapeHtml(item.category) +
+            "</span>" +
+            '<h4 style="margin:8px 0 4px;font-size:19px;">' +
+            escapeHtml(item.term) +
+            "（" +
+            escapeHtml(item.reading) +
+            "）</h4>" +
+            "<p>" +
+            renderRich(stripEmoji(item.desc)) +
+            "</p>" +
+            '<div style="margin-top:10px;">' +
+            '<button type="button" class="pill-btn" data-glossary-id="' +
+            escapeHtml(item.id) +
+            '">くわしく見る</button>' +
+            "</div>" +
+            "</article>"
+          );
+        }
+
+        return (
+          '<article class="glossary-card is-locked">' +
+          '<span class="geo-tag-badge">' +
+          escapeHtml(item.category) +
+          "</span>" +
+          '<h4 style="margin:8px 0 4px;font-size:19px;">未解放のことば</h4>' +
+          "<p>地理学習レポートの解説文にある点線下線のことばをタップすると登録されます。</p>" +
+          "</article>"
+        );
+      })
+      .join("");
+
+    gridEl.onclick = function (ev) {
+      const btn = ev.target.closest("[data-glossary-id]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-glossary-id");
+      if (id && typeof onOpenTerm === "function") {
+        onOpenTerm(id);
+      }
+    };
+  }
+
+  /* ----------------------------------------------------------------------
+     パスポート図鑑画面全体のコントローラ
+     ---------------------------------------------------------------------- */
+  let currentSubtab = "countries";
+
+  function renderPassportScreen(profileData, callbacks) {
+    const data = profileData || {};
+    const cb = callbacks || {};
+    const stampsMap = data.stamps || {};
+    const souvenirsMap = data.souvenirs || {};
+    const glossaryIds = data.unlockedGlossary || [];
+
+    const summaryGrid = document.getElementById("passport-summary-grid");
+    const countriesGrid = document.getElementById("passport-country-grid");
+    const souvenirsGrid = document.getElementById("souvenir-gallery-grid");
+    const glossaryGrid = document.getElementById("glossary-list-grid");
+
+    const filterBar = document.getElementById("passport-filter-bar");
+    const tabCountries = document.getElementById("passport-tab-countries");
+    const tabSouvenirs = document.getElementById("passport-tab-souvenirs");
+    const tabGlossary = document.getElementById("passport-tab-glossary");
+
+    const searchInput = document.getElementById("passport-search-input");
+    const regionFilter = document.getElementById("passport-region-filter");
+    const climateFilter = document.getElementById("passport-climate-filter");
+    const tagFilter = document.getElementById("passport-tag-filter");
+
+    renderRegionSummary(summaryGrid, stampsMap);
+
+    function applyCountryFilters() {
+      renderCountriesGrid(
+        countriesGrid,
+        stampsMap,
+        {
+          query: searchInput ? searchInput.value : "",
+          region: regionFilter ? regionFilter.value : "ALL",
+          climate: climateFilter ? climateFilter.value : "ALL",
+          tag: tagFilter ? tagFilter.value : "ALL"
+        },
+        cb.onSelectCountry
+      );
+    }
+
+    function switchSubtab(subtab) {
+      currentSubtab = subtab;
+      if (tabCountries) tabCountries.classList.toggle("is-active", subtab === "countries");
+      if (tabSouvenirs) tabSouvenirs.classList.toggle("is-active", subtab === "souvenirs");
+      if (tabGlossary) tabGlossary.classList.toggle("is-active", subtab === "glossary");
+
+      if (filterBar) filterBar.hidden = subtab !== "countries";
+      if (countriesGrid) countriesGrid.hidden = subtab !== "countries";
+      if (souvenirsGrid) souvenirsGrid.hidden = subtab !== "souvenirs";
+      if (glossaryGrid) glossaryGrid.hidden = subtab !== "glossary";
+
+      if (subtab === "countries") {
+        applyCountryFilters();
+      } else if (subtab === "souvenirs") {
+        renderSouvenirsGrid(souvenirsGrid, stampsMap, souvenirsMap);
+      } else if (subtab === "glossary") {
+        renderGlossaryGrid(glossaryGrid, glossaryIds, cb.onOpenGlossary);
+      }
+    }
+
+    if (tabCountries) {
+      tabCountries.onclick = function () {
+        switchSubtab("countries");
+      };
+    }
+    if (tabSouvenirs) {
+      tabSouvenirs.onclick = function () {
+        switchSubtab("souvenirs");
+      };
+    }
+    if (tabGlossary) {
+      tabGlossary.onclick = function () {
+        switchSubtab("glossary");
+      };
+    }
+
+    if (searchInput) searchInput.oninput = applyCountryFilters;
+    if (regionFilter) regionFilter.onchange = applyCountryFilters;
+    if (climateFilter) climateFilter.onchange = applyCountryFilters;
+    if (tagFilter) tagFilter.onchange = applyCountryFilters;
+
+    switchSubtab(currentSubtab);
+  }
+
+  global.TroccoPassport = {
+    LANDLOCKED_CODES: LANDLOCKED_CODES,
+    ISLAND_CODES: ISLAND_CODES,
+    EQUATOR_CODES: EQUATOR_CODES,
+    MICROSTATE_CODES: MICROSTATE_CODES,
+    normalizeStampRecord: normalizeStampRecord,
+    isCountryUnlocked: isCountryUnlocked,
+    computeProgressStats: computeProgressStats,
+    renderPassportScreen: renderPassportScreen
+  };
+})(window);
