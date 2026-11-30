@@ -11,9 +11,9 @@ const QUALITY_PRESETS = {
     shadows: true,
     sceneryCount: 44,
     particleCount: 90,
-    fogNear: 22,
-    fogFar: 110,
-    texRepeat: 24
+    fogNear: 48,
+    fogFar: 170,
+    texRepeat: 42
   },
   medium: {
     maxPixelRatio: 1.5,
@@ -21,9 +21,9 @@ const QUALITY_PRESETS = {
     shadows: false,
     sceneryCount: 28,
     particleCount: 55,
-    fogNear: 18,
-    fogFar: 92,
-    texRepeat: 18
+    fogNear: 42,
+    fogFar: 155,
+    texRepeat: 32
   },
   low: {
     maxPixelRatio: 1,
@@ -31,9 +31,9 @@ const QUALITY_PRESETS = {
     shadows: false,
     sceneryCount: 14,
     particleCount: 24,
-    fogNear: 15,
-    fogFar: 74,
-    texRepeat: 12
+    fogNear: 34,
+    fogFar: 135,
+    texRepeat: 22
   }
 };
 
@@ -60,82 +60,82 @@ const EXTERNAL_MODEL_DEFAULTS = {
 const COURSE_THEMES = {
   mix: {
     sky: 0x6ec6ff,
-    fog: 0x9ad8ff,
+    fog: 0xbbe6ff,
     ground: 0x4caf50,
     propPrimary: 0x2e7d32,
     propAccent: 0x8d6e63,
     railGlow: 0xffca28,
-    ambientIntensity: 0.72,
+    ambientIntensity: 0.78,
     sunColor: 0xfff8e1
   },
   asia: {
     sky: 0xffb74d,
-    fog: 0xffcc80,
+    fog: 0xffe0b2,
     ground: 0x7cb342,
     propPrimary: 0xd84315,
     propAccent: 0xffd54f,
     railGlow: 0xff7043,
-    ambientIntensity: 0.75,
+    ambientIntensity: 0.78,
     sunColor: 0xffe0b2
   },
   europe: {
     sky: 0x7986cb,
-    fog: 0xb0bec5,
+    fog: 0xcfd8dc,
     ground: 0x558b2f,
     propPrimary: 0x455a64,
     propAccent: 0xeceff1,
     railGlow: 0x4fc3f7,
-    ambientIntensity: 0.7,
+    ambientIntensity: 0.75,
     sunColor: 0xffffff
   },
   africa: {
     sky: 0xff8a65,
-    fog: 0xffab91,
+    fog: 0xffccbc,
     ground: 0xd4a359,
     propPrimary: 0x8d6e63,
     propAccent: 0x558b2f,
     railGlow: 0xffca28,
-    ambientIntensity: 0.78,
+    ambientIntensity: 0.8,
     sunColor: 0xffe082
   },
   north_america: {
     sky: 0x4fc3f7,
-    fog: 0x81d4fa,
+    fog: 0xb3e5fc,
     ground: 0x689f38,
     propPrimary: 0xbf360c,
     propAccent: 0x5d4037,
     railGlow: 0x29b6f6,
-    ambientIntensity: 0.72,
+    ambientIntensity: 0.76,
     sunColor: 0xfffde7
   },
   south_america: {
     sky: 0x4dd0e1,
-    fog: 0x80deea,
+    fog: 0xb2ebf2,
     ground: 0x2e7d32,
     propPrimary: 0x1b5e20,
     propAccent: 0xffb300,
     railGlow: 0x66bb6a,
-    ambientIntensity: 0.74,
+    ambientIntensity: 0.78,
     sunColor: 0xfff9c4
   },
   oceania: {
     sky: 0x29b6f6,
-    fog: 0x80d8ff,
+    fog: 0xb3e5fc,
     ground: 0xe6ce9a,
     propPrimary: 0x00897b,
     propAccent: 0x8d6e63,
     railGlow: 0x26c6da,
-    ambientIntensity: 0.8,
+    ambientIntensity: 0.82,
     sunColor: 0xffffff
   },
   revenge: {
     sky: 0x311b92,
-    fog: 0x512da8,
+    fog: 0x7e57c2,
     ground: 0x37474f,
     propPrimary: 0x7e57c2,
     propAccent: 0xff5252,
     railGlow: 0xff4081,
-    ambientIntensity: 0.65,
+    ambientIntensity: 0.68,
     sunColor: 0xd1c4e9
   }
 };
@@ -188,6 +188,7 @@ export class TroccoScene3D {
     this.groundMat = null;
     this.groundMaps = { color: null, roughness: null, normal: null };
     this.envRenderTarget = null;
+    this.skyTexture = null;
 
     this.particleGroup = null;
     this.particles = [];
@@ -233,7 +234,7 @@ export class TroccoScene3D {
 
     const width = this.canvas.clientWidth || window.innerWidth || 800;
     const height = this.canvas.clientHeight || window.innerHeight || 600;
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 160);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 220);
     this.camera.position.set(0, 3.6, 7.6);
     this.camera.lookAt(0, 1.5, -14);
 
@@ -250,13 +251,13 @@ export class TroccoScene3D {
     }
     if (THREE.ACESFilmicToneMapping) {
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 1.08;
     }
 
     this.ambientLight = new THREE.AmbientLight(0xffffff, theme.ambientIntensity);
     this.scene.add(this.ambientLight);
 
-    this.sunLight = new THREE.DirectionalLight(theme.sunColor, 1.1);
+    this.sunLight = new THREE.DirectionalLight(theme.sunColor, 1.3);
     this.sunLight.position.set(16, 28, 12);
     if (preset.shadows) {
       this.sunLight.castShadow = true;
@@ -325,7 +326,6 @@ export class TroccoScene3D {
   async _loadGltfModels() {
     const { cartUrl, treeUrl, rockUrl, cartScale, treeScale, rockScale } = this.modelsConfig;
 
-    // 1. トロッコ本体モデル（.glb / .gltf）
     if (cartUrl && this.cartGroup) {
       try {
         const cartModel = await this._loadGltfPromise(cartUrl);
@@ -347,7 +347,6 @@ export class TroccoScene3D {
       }
     }
 
-    // 2. 木・岩テンプレート（.glb / .gltf）
     let sceneryUpdated = false;
 
     if (treeUrl) {
@@ -392,7 +391,7 @@ export class TroccoScene3D {
 
   _configureRepeatTexture(tex, isColor = false) {
     const THREE = this.THREE;
-    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 18;
+    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeat, repeat);
@@ -455,6 +454,9 @@ export class TroccoScene3D {
       }
       if (normalTex) {
         this.groundMat.normalMap = normalTex;
+        if (this.groundMat.normalScale) {
+          this.groundMat.normalScale.set(1.2, 1.2);
+        }
       }
       this.groundMat.needsUpdate = true;
     } catch (err) {
@@ -462,7 +464,7 @@ export class TroccoScene3D {
     }
   }
 
- async _loadPolyHavenEnvironment() {
+  async _loadPolyHavenEnvironment() {
     const { hdriId, hdriResolution } = this.polyHavenConfig;
     if (!hdriId || !this.scene || !this.renderer) return;
 
@@ -470,41 +472,72 @@ export class TroccoScene3D {
       this.THREE.RGBELoader ||
       (typeof window !== "undefined" ? window.RGBELoader : null);
 
-    if (!RGBELoader) return;
+    if (RGBELoader) {
+      try {
+        const files = await this._fetchPolyHavenFiles(hdriId);
+        const resKey = files?.hdri?.[hdriResolution]?.hdr?.url ? hdriResolution : "1k";
+        const hdrUrl = files?.hdri?.[resKey]?.hdr?.url;
+        if (typeof hdrUrl === "string") {
+          const loader = new RGBELoader();
+          loader.setCrossOrigin("anonymous");
 
+          const hdrTexture = await new Promise((resolve, reject) => {
+            loader.load(hdrUrl, resolve, undefined, reject);
+          });
+
+          if (this.disposed || !this.scene || !this.renderer) {
+            hdrTexture.dispose();
+            return;
+          }
+
+          const pmremGenerator = new this.THREE.PMREMGenerator(this.renderer);
+          pmremGenerator.compileEquirectangularShader();
+          const envRT = pmremGenerator.fromEquirectangular(hdrTexture);
+
+          if (this.envRenderTarget) {
+            this.envRenderTarget.dispose();
+          }
+          this.envRenderTarget = envRT;
+          this.scene.environment = envRT.texture;
+          this.scene.environmentIntensity = 0.85;
+          this.scene.background = envRT.texture;
+
+          hdrTexture.dispose();
+          pmremGenerator.dispose();
+          return;
+        }
+      } catch (err) {
+        console.warn("Poly Haven HDRIの読み込みをスキップしました:", err);
+      }
+    }
+
+    // RGBELoader 未導入環境向けフォールバック（通常のTextureLoaderでパノラマ空を表示）
     try {
-      const files = await this._fetchPolyHavenFiles(hdriId);
-      const resKey = files?.hdri?.[hdriResolution]?.hdr?.url ? hdriResolution : "1k";
-      const hdrUrl = files?.hdri?.[resKey]?.hdr?.url;
-      if (typeof hdrUrl !== "string") return;
-
-      const loader = new RGBELoader();
+      const jpgUrl = `https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/${encodeURIComponent(hdriId)}.jpg`;
+      const loader = new this.THREE.TextureLoader();
       loader.setCrossOrigin("anonymous");
-
-      const hdrTexture = await new Promise((resolve, reject) => {
-        loader.load(hdrUrl, resolve, undefined, reject);
+      const tex = await new Promise((resolve, reject) => {
+        loader.load(jpgUrl, resolve, undefined, reject);
       });
 
-      if (this.disposed || !this.scene || !this.renderer) {
-        hdrTexture.dispose();
+      if (this.disposed || !this.scene) {
+        tex.dispose();
         return;
       }
 
-      const pmremGenerator = new this.THREE.PMREMGenerator(this.renderer);
-      pmremGenerator.compileEquirectangularShader();
-      const envRT = pmremGenerator.fromEquirectangular(hdrTexture);
-
-      if (this.envRenderTarget) {
-        this.envRenderTarget.dispose();
+      tex.mapping = this.THREE.EquirectangularReflectionMapping;
+      if (this.THREE.SRGBColorSpace) {
+        tex.colorSpace = this.THREE.SRGBColorSpace;
       }
-      this.envRenderTarget = envRT;
-      this.scene.environment = envRT.texture;
-      this.scene.environmentIntensity = 0.55;
-
-      hdrTexture.dispose();
-      pmremGenerator.dispose();
+      if (this.skyTexture) {
+        this.skyTexture.dispose();
+      }
+      this.skyTexture = tex;
+      this.scene.background = tex;
+      this.scene.environment = tex;
+      this.scene.environmentIntensity = 0.75;
     } catch (err) {
-      console.warn("Poly Haven 環境マップの読み込みをスキップしました:", err);
+      console.warn("Poly Haven 背景空テクスチャの読み込みをスキップしました:", err);
     }
   }
 
@@ -800,7 +833,9 @@ export class TroccoScene3D {
 
     const theme = COURSE_THEMES[key];
     const preset = QUALITY_PRESETS[this.quality];
-    this.scene.background.setHex(theme.sky);
+    if (!this.envRenderTarget && !this.skyTexture) {
+      this.scene.background = new this.THREE.Color(theme.sky);
+    }
     this.scene.fog = new this.THREE.Fog(theme.fog, preset.fogNear, preset.fogFar);
 
     if (this.groundMat) {
@@ -1066,6 +1101,13 @@ export class TroccoScene3D {
       wheel.rotation.x -= scrollDelta * 1.1;
     }
 
+    // 地面テクスチャも枕木と同じ速度でスクロール
+    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
+    const uvScroll = scrollDelta * (repeat / 260);
+    if (this.groundMaps.color) this.groundMaps.color.offset.y -= uvScroll;
+    if (this.groundMaps.roughness) this.groundMaps.roughness.offset.y -= uvScroll;
+    if (this.groundMaps.normal) this.groundMaps.normal.offset.y -= uvScroll;
+
     if (this.mode === "idle") {
       const sway = Math.sin(elapsedSec * 1.4) * 0.3;
       this.cartGroup.position.x = lerp(this.cartGroup.position.x, sway, dt * 3);
@@ -1188,6 +1230,7 @@ export class TroccoScene3D {
     if (this.leftBoardTexture) this.leftBoardTexture.dispose();
     if (this.rightBoardTexture) this.rightBoardTexture.dispose();
     if (this.envRenderTarget) this.envRenderTarget.dispose();
+    if (this.skyTexture) this.skyTexture.dispose();
     for (const tex of Object.values(this.groundMaps)) {
       if (tex) tex.dispose();
     }
