@@ -2,242 +2,428 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f2942" />
   <title>トロッコアドベンチャー：ワールドフラッグ197</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./style.css" />
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
-    }
-  }
-</script>
-<script type="module">
-  import * as THREE from "three";
-  import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-  import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
-  window.THREE = THREE;
-  window.GLTFLoader = GLTFLoader;
-  window.RGBELoader = RGBELoader;
-</script>
 </head>
-<body class="ruby-mode-hard">
-  <canvas id="trocco-canvas" aria-label="3Dトロッコ画面"></canvas>
+<body data-ruby-mode="hard">
+  <!-- 3Dトロッコ背景キャンバス -->
+  <canvas id="trocco-canvas" aria-hidden="true"></canvas>
 
-  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
-
-  <!-- タイトル・出撃設定画面 -->
-  <section id="screen-title" class="screen is-active" aria-label="タイトル画面">
-    <div class="screen-panel title-panel">
-      <header class="title-header">
-        <div class="title-eyebrow">197カ国 リアル3D国旗・世界地理ゲーム</div>
-        <h1 class="game-title">トロッコアドベンチャー<br />ワールドフラッグ197</h1>
-      </header>
-
-      <div class="profile-banner">
-        <div class="profile-identity">
-          <img id="title-player-flag" class="profile-flag" src="https://flagcdn.com/jp.svg" alt="マイ国旗" />
-          <div>
-            <div class="profile-label">現在のプレイヤー</div>
-            <div id="title-player-name" class="profile-name">ぼうけんしゃ</div>
-            <div id="title-player-stats" class="profile-stats">図鑑 0/197 ｜ エンドレス最高 0問</div>
-          </div>
-        </div>
-        <div class="profile-actions">
-          <button id="btn-open-passport" type="button" class="btn btn-secondary">パスポート図鑑</button>
-          <button id="btn-open-settings" type="button" class="btn btn-secondary">設定・プロフィール</button>
-        </div>
-      </div>
-
-      <div class="setup-grid">
-        <div class="setup-group">
-          <div class="setup-label">あそびかた（モード）</div>
-          <div class="option-row">
-            <button type="button" class="option-btn is-selected" data-mode="battle">本戦モード</button>
-            <button type="button" class="option-btn" data-mode="study">学習モード</button>
-            <button type="button" class="option-btn" data-mode="reverse">逆引きモード</button>
-            <button type="button" class="option-btn" data-mode="endless">エンドレス</button>
-          </div>
-        </div>
-
-        <div class="setup-group">
-          <div class="setup-label">コース</div>
-          <div class="option-row">
-            <button type="button" class="option-btn is-selected" data-course="mix">世界ミックス</button>
-            <button type="button" class="option-btn" data-course="asia">アジア</button>
-            <button type="button" class="option-btn" data-course="europe">ヨーロッパ</button>
-            <button type="button" class="option-btn" data-course="africa">アフリカ</button>
-            <button type="button" class="option-btn" data-course="north_america">北アメリカ</button>
-            <button type="button" class="option-btn" data-course="south_america">南アメリカ</button>
-            <button type="button" class="option-btn" data-course="oceania">オセアニア</button>
-            <button type="button" class="option-btn" data-course="revenge">リベンジコース</button>
-          </div>
-        </div>
-
-        <div class="setup-group">
-          <div class="setup-label">むずかしさ</div>
-          <div class="option-row">
-            <button type="button" class="option-btn" data-difficulty="easy">やさしい</button>
-            <button type="button" class="option-btn is-selected" data-difficulty="normal">ふつう</button>
-            <button type="button" class="option-btn" data-difficulty="hard">むずかしい</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="title-footer">
-        <button id="btn-start-game" type="button" class="btn btn-primary btn-lg">トロッコ出発</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- プレイ画面 -->
-  <section id="screen-play" class="screen" aria-label="プレイ画面" hidden>
-    <header class="hud-bar">
-      <div class="hud-left">
-        <span id="hud-progress" class="hud-badge">第 1 / 10 問</span>
-        <span id="hud-score" class="hud-badge">正解 0</span>
-        <span id="hud-combo" class="hud-combo"></span>
-      </div>
-      <div class="hud-center">
-        <div class="timer-track">
-          <div id="hud-timer-bar" class="timer-fill" style="width: 100%;"></div>
-        </div>
-        <span id="hud-timer-text" class="timer-text">7.5s</span>
-      </div>
-      <div class="hud-right">
-        <button id="btn-gyro-calibrate" type="button" class="btn btn-secondary btn-sm hidden">傾き基準リセット</button>
-        <button id="btn-quit-play" type="button" class="btn btn-secondary btn-sm">中断</button>
-      </div>
-    </header>
-
-    <div class="question-banner">
-      <div id="prompt-flag-wrap" class="prompt-flag-wrap" hidden>
-        <img id="prompt-flag-img" src="" alt="お題の国旗" />
-      </div>
-      <div id="prompt-title" class="prompt-title">国名</div>
-      <div id="prompt-sub" class="prompt-sub">正しいルートへトロッコを進めよう</div>
-    </div>
-
-    <div class="play-controls">
-      <button id="btn-choose-left" type="button" class="route-btn is-selected" data-side="left">
-        <span class="route-tag">左ルート</span>
-        <span id="left-option-label" class="route-label">◀ ひだり</span>
+  <!-- 常設トップバー -->
+  <header class="app-topbar">
+    <button type="button" id="btn-topbar-profile" class="topbar-pill" title="プレイヤー切替・設定">
+      <img id="topbar-member-flag" class="topbar-flag" src="https://flagcdn.com/jp.svg" alt="日本" />
+      <span id="topbar-member-name">たろう</span>
+    </button>
+    <div class="topbar-actions">
+      <button type="button" id="btn-topbar-ruby" class="topbar-pill">
+        <span id="topbar-ruby-label">むずかしい言葉だけ</span>
       </button>
-      <button id="btn-decide-now" type="button" class="btn btn-accent">このルートで決定</button>
-      <button id="btn-choose-right" type="button" class="route-btn" data-side="right">
-        <span class="route-tag">右ルート</span>
-        <span id="right-option-label" class="route-label">みぎ ▶</span>
+      <button type="button" id="btn-topbar-mute" class="topbar-pill" aria-pressed="false">
+        <span class="mute-text">音声ON</span>
       </button>
     </div>
+  </header>
 
-    <!-- 解説オーバーレイ -->
-    <div id="explain-overlay" class="overlay-backdrop" hidden>
-      <div class="overlay-card explain-card" role="dialog" aria-modal="true">
-        <h2 id="explain-headline" class="explain-headline">解説</h2>
-        <div class="explain-body">
-          <img id="explain-flag" class="explain-flag" src="" alt="正解の国旗" />
-          <div class="explain-info">
-            <div id="explain-meta" class="explain-meta"></div>
-            <p id="explain-trivia" class="explain-trivia"></p>
-            <p id="explain-compare" class="explain-compare"></p>
-          </div>
+  <!-- 1. 起動画面（ホーム） -->
+  <main id="screen-title" class="screen">
+    <div class="screen-inner title-layout">
+      <section class="hero-card">
+        <p class="hero-eyebrow">全197カ国 リアル3D国旗・世界地理ゲーム</p>
+        <h1 class="hero-title">トロッコアドベンチャー<br />ワールドフラッグ197</h1>
+      </section>
+
+      <!-- 家族マルチプロフィール切替 -->
+      <section class="panel-card">
+        <div class="panel-header-row">
+          <h2 class="panel-title">プレイヤー選択</h2>
+          <button type="button" id="btn-title-manage-family" class="pill-btn">メンバー管理</button>
         </div>
-        <div class="overlay-actions">
-          <button id="btn-explain-next" type="button" class="btn btn-primary">次の問題へ進む</button>
+        <div id="family-member-pills" class="family-pills-row"></div>
+        <p id="player-summary-line" class="summary-caption">たろうの記録：図鑑制覇 0 / 197カ国（0%）</p>
+      </section>
+
+      <!-- ゲームモード選択 -->
+      <section class="panel-card">
+        <h2 class="panel-title">1. あそぶモードを選ぶ</h2>
+        <div class="mode-grid">
+          <button type="button" class="select-card is-selected" data-mode="battle">
+            <strong>トロッコ本戦（10問）</strong>
+            <span>国旗を見て正しい国名のルートへ進もう</span>
+          </button>
+          <button type="button" class="select-card" data-mode="reverse">
+            <strong>逆トロッコモード（10問）</strong>
+            <span>国名を見て左右に翻る3D国旗ルートを選ぼう</span>
+          </button>
+          <button type="button" class="select-card" data-mode="study">
+            <strong>学習モード（全20ステージ）</strong>
+            <span>間違えても仮設迂回レールを通って完走できる</span>
+          </button>
+          <button type="button" class="select-card" data-mode="endless">
+            <strong>世界一周エンドレス</strong>
+            <span>一発アウトの真剣勝負で最大197問に連続挑戦</span>
+          </button>
+          <button type="button" class="select-card" data-mode="revenge">
+            <strong>苦手克服リベンジ</strong>
+            <span>過去に間違えた国とひっかけペアを重点復習</span>
+          </button>
         </div>
+      </section>
+
+      <!-- 難易度選択（本戦・逆・エンドレス用） -->
+      <section id="setup-difficulty-block" class="panel-card">
+        <h2 class="panel-title">2. 難易度・制限時間</h2>
+        <div class="difficulty-grid">
+          <button type="button" class="select-card" data-difficulty="easy">
+            <strong>初級（8秒・ライフ3）</strong>
+            <span>地域・首都のやさしいヒント付き</span>
+          </button>
+          <button type="button" class="select-card is-selected" data-difficulty="normal">
+            <strong>中級（6秒・一発アウト）</strong>
+            <span>標準スピードのトロッコ勝負</span>
+          </button>
+          <button type="button" class="select-card" data-difficulty="hard">
+            <strong>上級（4秒・激似ペア多発）</strong>
+            <span>そっくり国旗が次々迫る上級コース</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 地域コース選択 -->
+      <section id="setup-course-block" class="panel-card">
+        <h2 class="panel-title">3. 挑戦する地域コース</h2>
+        <div class="pill-wrap">
+          <button type="button" class="pill-btn is-selected" data-course="mix">全地域ミックス</button>
+          <button type="button" class="pill-btn" data-course="asia">アジア</button>
+          <button type="button" class="pill-btn" data-course="europe">ヨーロッパ</button>
+          <button type="button" class="pill-btn" data-course="africa">アフリカ</button>
+          <button type="button" class="pill-btn" data-course="north_america">北中米・カリブ</button>
+          <button type="button" class="pill-btn" data-course="south_america">南アメリカ</button>
+          <button type="button" class="pill-btn" data-course="oceania">オセアニア</button>
+          <button type="button" class="pill-btn" data-course="similar">激似国旗オンリー編</button>
+        </div>
+      </section>
+
+      <!-- 学習モード専用設定 -->
+      <section id="setup-study-block" class="panel-card" hidden>
+        <h2 class="panel-title">2. 学習ステージと制限時間</h2>
+        <div class="form-grid">
+          <label class="form-field">
+            <span>ステージ選択</span>
+            <select id="study-stage-select"></select>
+          </label>
+          <label class="form-field">
+            <span>制限時間</span>
+            <select id="study-time-select">
+              <option value="8">8秒（ゆっくり）</option>
+              <option value="6" selected>6秒（標準）</option>
+              <option value="0">時間制限なし</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- 出発ボタン＆メニュー -->
+      <div class="title-cta-stack">
+        <button type="button" id="btn-start-game" class="primary-launch-btn">トロッコ出発！</button>
+        <div class="subnav-grid">
+          <button type="button" id="btn-open-passport" class="secondary-nav-btn">パスポート図鑑</button>
+          <button type="button" id="btn-open-ranking" class="secondary-nav-btn">家族ランキング</button>
+          <button type="button" id="btn-open-settings" class="secondary-nav-btn">設定・プロフィール</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 2. プレイ画面 -->
+  <section id="screen-play" class="screen play-screen" hidden>
+    <div id="detour-flash-overlay" class="detour-flash" hidden></div>
+
+    <div class="play-hud-top">
+      <div class="hud-row">
+        <span id="hud-progress" class="hud-badge">第1問 ／ 全10問</span>
+        <span id="hud-area" class="hud-badge hud-area">エリア1：鉱山洞窟</span>
+        <span id="hud-combo" class="hud-badge">連続正解：0</span>
+        <div id="hud-lives" class="hud-lives" aria-label="残りライフ"></div>
+      </div>
+      <div class="timer-bar-wrap">
+        <div class="timer-bar-track">
+          <div id="hud-timer-fill" class="timer-bar-fill"></div>
+        </div>
+        <span id="hud-timer-text" class="timer-text">6.0秒</span>
+      </div>
+      <div class="hud-controls-row">
+        <button type="button" id="btn-gyro-reset" class="hud-mini-btn">傾き基準リセット</button>
+        <button type="button" id="btn-hud-quit" class="hud-mini-btn">中断して戻る</button>
+      </div>
+    </div>
+
+    <div id="detour-status-banner" class="detour-banner" hidden></div>
+
+    <div class="play-prompt-card">
+      <p id="prompt-sub" class="prompt-sub">この「国旗」の国名はどっち？</p>
+      <div id="prompt-flag-wrap" class="prompt-flag-wrap">
+        <img id="prompt-flag-img" class="prompt-flag-img" src="https://flagcdn.com/jp.svg" alt="出題中の国旗" />
+      </div>
+      <h2 id="prompt-title" class="prompt-title">どちらの国の国旗？</h2>
+      <p id="prompt-hint" class="prompt-hint" hidden></p>
+    </div>
+
+    <div class="play-route-controls">
+      <button type="button" id="btn-route-left" class="route-btn route-left is-selected">
+        <span class="route-dir">ひだりルート（← / A）</span>
+        <strong id="route-left-label" class="route-label">ひだり</strong>
+      </button>
+      <button type="button" id="btn-route-right" class="route-btn route-right">
+        <span class="route-dir">みぎルート（→ / D）</span>
+        <strong id="route-right-label" class="route-label">みぎ</strong>
+      </button>
+    </div>
+  </section>
+
+  <!-- 3. リザルト・地理学習レポート画面 -->
+  <section id="screen-result" class="screen" hidden>
+    <div class="screen-inner">
+      <div class="panel-card result-hero-card">
+        <span id="result-status-badge" class="status-badge is-clear">全問制覇クリア</span>
+        <h2 id="result-score-title" class="result-score-title">正解数：10問 ／ 全10問</h2>
+        <p id="result-meta-text" class="result-meta-text"></p>
+
+        <div id="result-souvenir-box" class="souvenir-reward-box" hidden>
+          <span class="reward-tag">クリア報酬：ご当地お土産獲得</span>
+          <h3 id="result-souvenir-title"></h3>
+          <p id="result-souvenir-desc"></p>
+        </div>
+
+        <div id="result-fall-compare" class="fall-compare-box" hidden></div>
+
+        <div class="result-action-row">
+          <button type="button" id="btn-retry-wrong-only" class="warning-action-btn" hidden>今回間違えた国だけ再挑戦</button>
+          <button type="button" id="btn-result-share" class="secondary-nav-btn">戦績をシェア・画像保存</button>
+          <button type="button" id="btn-result-play-again" class="primary-launch-btn">もういちど挑戦</button>
+          <button type="button" id="btn-result-home" class="secondary-nav-btn">ホームへ戻る</button>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header-row">
+          <h3 class="panel-title">地理学習レポート（ことばをタップで辞典表示）</h3>
+          <button type="button" id="btn-result-ruby" class="pill-btn">
+            <span id="result-ruby-label">むずかしい言葉だけ</span>
+          </button>
+        </div>
+        <div class="tab-bar">
+          <button type="button" id="tab-report-wrong" class="tab-btn is-active">
+            間違えた国（<span id="report-wrong-count">0</span>）
+          </button>
+          <button type="button" id="tab-report-all" class="tab-btn">
+            今回の全問題（<span id="report-all-count">0</span>）
+          </button>
+        </div>
+        <div id="report-cards-list" class="report-cards-list"></div>
       </div>
     </div>
   </section>
 
-  <!-- リザルト画面 -->
-  <section id="screen-result" class="screen" aria-label="結果画面" hidden>
-    <div class="screen-panel result-panel">
-      <div id="result-badge" class="result-badge">結果</div>
-      <h2 id="result-score" class="result-score">0 / 10 問正解</h2>
-      <p id="result-meta" class="result-meta"></p>
-      <div id="result-souvenir-box" class="souvenir-box" hidden></div>
-      <div id="result-answer-list" class="result-list"></div>
-      <div class="result-actions">
-        <button id="btn-result-retry" type="button" class="btn btn-primary">もう一度あそぶ</button>
-        <button id="btn-result-share" type="button" class="btn btn-accent">結果画像をシェア</button>
-        <button id="btn-result-passport" type="button" class="btn btn-secondary">パスポート図鑑</button>
-        <button id="btn-result-title" type="button" class="btn btn-secondary">タイトルへ戻る</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- パスポート図鑑画面 -->
-  <section id="screen-passport" class="screen" aria-label="パスポート図鑑" hidden>
-    <div class="screen-panel passport-panel">
-      <div class="screen-topbar">
-        <h2>ワールドフラッグ パスポート図鑑</h2>
-        <button id="btn-passport-back" type="button" class="btn btn-secondary">もどる</button>
-      </div>
-      <div id="passport-mount"></div>
-    </div>
-  </section>
-
-  <!-- 設定・プロフィール画面 -->
-  <section id="screen-settings" class="screen" aria-label="設定とプロフィール" hidden>
-    <div class="screen-panel settings-panel">
-      <div class="screen-topbar">
-        <h2>設定・プロフィール管理</h2>
-        <button id="btn-settings-back" type="button" class="btn btn-secondary">もどる</button>
+  <!-- 4. パスポート図鑑画面 -->
+  <section id="screen-passport" class="screen" hidden>
+    <div class="screen-inner">
+      <div class="panel-card">
+        <div class="panel-header-row">
+          <h2 class="panel-title">ワールドフラッグ197 パスポート図鑑</h2>
+          <button type="button" class="pill-btn btn-back-home">ホームへ戻る</button>
+        </div>
+        <div id="passport-summary-grid" class="region-summary-grid"></div>
       </div>
 
-      <div class="settings-section">
-        <h3>プレイヤー切り替え・登録</h3>
-        <div class="settings-row">
-          <label for="setting-profile-select">現在のプレイヤー</label>
-          <select id="setting-profile-select"></select>
+      <div class="panel-card">
+        <div class="tab-bar">
+          <button type="button" id="passport-tab-countries" class="tab-btn is-active">全197カ国スタンプ帳</button>
+          <button type="button" id="passport-tab-souvenirs" class="tab-btn">獲得お土産ギャラリー</button>
+          <button type="button" id="passport-tab-glossary" class="tab-btn">地理ことば辞典</button>
         </div>
-        <div class="settings-row">
-          <label for="setting-profile-rename">名前を変更</label>
-          <input id="setting-profile-rename" type="text" maxlength="14" placeholder="新しい名前" />
-          <button id="btn-profile-rename" type="button" class="btn btn-secondary btn-sm">変更</button>
-        </div>
-        <div class="settings-row">
-          <label for="setting-profile-new">あたらしく追加</label>
-          <input id="setting-profile-new" type="text" maxlength="14" placeholder="家族・友だちの名前" />
-          <button id="btn-profile-add" type="button" class="btn btn-primary btn-sm">追加</button>
-        </div>
-      </div>
 
-      <div class="settings-section">
-        <h3>あそびかた設定</h3>
-        <div class="settings-row">
-          <label for="setting-sound">効果音・走行音</label>
-          <input id="setting-sound" type="checkbox" checked />
-        </div>
-        <div class="settings-row">
-          <label for="setting-quality">3Dグラフィック画質</label>
-          <select id="setting-quality">
-            <option value="low">低画質（省電力・軽量）</option>
-            <option value="medium" selected>標準画質</option>
-            <option value="high">高画質</option>
+        <div id="passport-filter-bar" class="filter-bar">
+          <input type="search" id="passport-search-input" class="text-input" placeholder="国名・よみがな・首都で検索" />
+          <select id="passport-region-filter" class="select-input">
+            <option value="ALL">すべての地域</option>
+            <option value="アジア">アジア</option>
+            <option value="中東">中東</option>
+            <option value="ヨーロッパ">ヨーロッパ</option>
+            <option value="北中米">北中米</option>
+            <option value="南米">南米</option>
+            <option value="オセアニア">オセアニア</option>
+            <option value="アフリカ">アフリカ</option>
+          </select>
+          <select id="passport-climate-filter" class="select-input">
+            <option value="ALL">すべての気候帯</option>
+            <option value="A">A：熱帯</option>
+            <option value="B">B：乾燥帯</option>
+            <option value="C">C：温帯</option>
+            <option value="D">D：亜寒帯・冷帯</option>
+            <option value="E">E：寒帯</option>
+          </select>
+          <select id="passport-tag-filter" class="select-input">
+            <option value="ALL">すべての地理タグ</option>
+            <option value="landlocked">内陸国</option>
+            <option value="island">島国</option>
+            <option value="equator">赤道直下</option>
+            <option value="microstate">ミニ国家</option>
+            <option value="similar">激似国旗ペアあり</option>
           </select>
         </div>
-        <div class="settings-row">
-          <label for="setting-gyro">スマホ傾き操作（ジャイロ）</label>
-          <input id="setting-gyro" type="checkbox" />
+
+        <div id="passport-country-grid" class="passport-country-grid"></div>
+        <div id="souvenir-gallery-grid" class="souvenir-grid" hidden></div>
+        <div id="glossary-list-grid" class="glossary-grid" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. ファミリーランキング画面 -->
+  <section id="screen-ranking" class="screen" hidden>
+    <div class="screen-inner">
+      <div class="panel-card">
+        <div class="panel-header-row">
+          <h2 class="panel-title">ファミリーランキング</h2>
+          <button type="button" class="pill-btn btn-back-home">ホームへ戻る</button>
+        </div>
+        <div class="table-scroll">
+          <table class="ranking-table">
+            <thead>
+              <tr>
+                <th>順位</th>
+                <th>メンバー</th>
+                <th>図鑑制覇率</th>
+                <th>エンドレス最高</th>
+                <th>お土産</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-table-body"></tbody>
+          </table>
         </div>
       </div>
+    </div>
+  </section>
 
-      <div class="settings-section">
-        <h3>セーブデータの書き出し・読み込み</h3>
-        <div class="settings-row">
-          <button id="btn-export-save" type="button" class="btn btn-secondary btn-sm">JSONで書き出し</button>
-          <label class="btn btn-secondary btn-sm">
-            JSONを読み込み
-            <input id="input-import-save" type="file" accept="application/json" hidden />
+  <!-- 6. 設定・家族プロフィール管理画面 -->
+  <section id="screen-settings" class="screen" hidden>
+    <div class="screen-inner">
+      <div class="panel-card">
+        <div class="panel-header-row">
+          <h2 class="panel-title">設定・家族プロフィール管理</h2>
+          <button type="button" class="pill-btn btn-back-home">ホームへ戻る</button>
+        </div>
+
+        <div class="settings-block">
+          <h3>現在のメンバー名の変更・削除</h3>
+          <div class="inline-form-row">
+            <input type="text" id="settings-rename-input" class="text-input" maxlength="12" placeholder="名前を入力" />
+            <button type="button" id="btn-rename-member" class="pill-btn">名前を変更</button>
+            <button type="button" id="btn-delete-member" class="pill-btn danger-btn">このメンバーを削除</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h3>新しい家族メンバーを追加</h3>
+          <div class="inline-form-row">
+            <input type="text" id="settings-new-member-input" class="text-input" maxlength="12" placeholder="例：はなこ・おじいちゃん" />
+            <button type="button" id="btn-add-member" class="pill-btn">メンバー追加</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h3>プロフィール国旗アイコン（アンロック済みの国から選択）</h3>
+          <div id="avatar-flag-grid" class="avatar-flag-grid"></div>
+        </div>
+
+        <div class="settings-block">
+          <h3>表示・操作・3D画質設定</h3>
+          <div class="form-grid">
+            <label class="form-field">
+              <span>ふりがな表示（3段階）</span>
+              <select id="settings-ruby-select" class="select-input">
+                <option value="all">すべてルビ（低学年）</option>
+                <option value="hard">むずかしい言葉だけ</option>
+                <option value="none">ルビなし（大人）</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>3D空間の画質設定</span>
+              <select id="settings-quality-select" class="select-input">
+                <option value="high">高画質（影・高精細）</option>
+                <option value="medium">標準（バランス）</option>
+                <option value="low">軽量（バッテリー節約）</option>
+              </select>
+            </label>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="settings-gyro-checkbox" />
+            <span>スマートフォンの傾き操作（ジャイロ）を有効にする</span>
           </label>
         </div>
       </div>
     </div>
   </section>
 
-  <script type="module" src="./js/main.js"></script>
+  <!-- モーダル1：タップ式・地理ことば辞典 -->
+  <div id="modal-glossary" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="glossary-modal-title">
+      <span id="glossary-modal-category" class="geo-tag-badge">地理ことば</span>
+      <h3 id="glossary-modal-title" class="modal-title"></h3>
+      <p id="glossary-modal-reading" class="modal-reading"></p>
+      <p id="glossary-modal-desc" class="modal-body-text"></p>
+      <div class="modal-example-box">
+        <strong>わかりやすい例え：</strong>
+        <span id="glossary-modal-example"></span>
+      </div>
+      <button type="button" id="btn-close-glossary" class="primary-launch-btn">とじる</button>
+    </div>
+  </div>
+
+  <!-- モーダル2：図鑑の国詳細カード -->
+  <div id="modal-country-detail" class="modal-backdrop" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true">
+      <div class="panel-header-row">
+        <h3 class="modal-title">パスポート図鑑 詳細データ</h3>
+        <button type="button" id="btn-close-country-detail" class="pill-btn">とじる</button>
+      </div>
+      <div id="country-detail-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- モーダル3：戦績シェア・画像保存 -->
+  <div id="modal-share" class="modal-backdrop" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true">
+      <div class="panel-header-row">
+        <h3 class="modal-title">プレイ戦績カード</h3>
+        <button type="button" id="btn-close-share" class="pill-btn">とじる</button>
+      </div>
+      <img id="share-preview-img" class="share-preview-img" alt="戦績カードプレビュー" />
+      <div class="result-action-row">
+        <button type="button" id="btn-share-download" class="primary-launch-btn">画像を保存（PNG）</button>
+        <button type="button" id="btn-share-copy" class="secondary-nav-btn">戦績テキストをコピー</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-banner" class="toast-banner" hidden></div>
+
+  <!-- スクリプト読み込み（依存順序厳守） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="./data/glossary.js"></script>
+  <script src="./data/countries.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/scene3d.js"></script>
+  <script src="./js/quiz.js"></script>
+  <script src="./js/report.js"></script>
+  <script src="./js/passport.js"></script>
+  <script src="./js/share.js"></script>
+  <script src="./js/main.js"></script>
 </body>
 </html>
