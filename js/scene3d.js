@@ -1,7 +1,7 @@
 /**
  * js/scene3d.js
  * トロッコアドベンチャー：ワールドフラッグ197
- * Three.js 3Dトロッコ空間・GLTF/GLB外部モデル対応・Poly Haven PBR対応版
+ * Three.js 3Dトロッコ空間・GLTF/GLB外部モデル対応・Poly Haven PBRリアル情景版
  */
 
 const QUALITY_PRESETS = {
@@ -9,7 +9,7 @@ const QUALITY_PRESETS = {
     maxPixelRatio: 2,
     antialias: true,
     shadows: true,
-    sceneryCount: 44,
+    sceneryCount: 46,
     particleCount: 90,
     fogNear: 48,
     fogFar: 170,
@@ -19,7 +19,7 @@ const QUALITY_PRESETS = {
     maxPixelRatio: 1.5,
     antialias: true,
     shadows: false,
-    sceneryCount: 28,
+    sceneryCount: 30,
     particleCount: 55,
     fogNear: 42,
     fogFar: 155,
@@ -29,7 +29,7 @@ const QUALITY_PRESETS = {
     maxPixelRatio: 1,
     antialias: false,
     shadows: false,
-    sceneryCount: 14,
+    sceneryCount: 16,
     particleCount: 24,
     fogNear: 34,
     fogFar: 135,
@@ -41,12 +41,16 @@ const POLY_HAVEN_DEFAULTS = {
   hdriId: "kloppenheim_06_puresky",
   hdriResolution: "1k",
   groundTextureId: "forrest_ground_01",
-  groundResolution: "1k"
+  groundResolution: "1k",
+  rockTextureIds: ["rock_boulder_dry", "rock_04", "aerial_rocks_02"],
+  barkTextureIds: ["bark_brown_02", "tree_bark_03", "pine_bark"],
+  foliageTextureIds: ["forest_leaves_02", "moss_01", "hedge_01"],
+  ballastTextureIds: ["gravel_concrete_03", "pebble_ground_01", "brown_mud_leaves_01"]
 };
 
 /**
  * 外部3Dモデル設定（必要に応じて ./models/xxx.glb のURLを設定）
- * 未設定または読み込み失敗時はプリミティブ造形にフォールバックします。
+ * 未設定時は高精細プロシージャル造形＋Poly Haven PBRテクスチャを使用します。
  */
 const EXTERNAL_MODEL_DEFAULTS = {
   cartUrl: null,   // 例: "./models/trocco_cart.glb"
@@ -63,7 +67,8 @@ const COURSE_THEMES = {
     fog: 0xbbe6ff,
     ground: 0x4caf50,
     propPrimary: 0x2e7d32,
-    propAccent: 0x8d6e63,
+    leafTint: 0xffffff,
+    propAccent: 0x6d4c41,
     railGlow: 0xffca28,
     ambientIntensity: 0.78,
     sunColor: 0xfff8e1
@@ -73,7 +78,8 @@ const COURSE_THEMES = {
     fog: 0xffe0b2,
     ground: 0x7cb342,
     propPrimary: 0xd84315,
-    propAccent: 0xffd54f,
+    leafTint: 0xffccbc,
+    propAccent: 0x8d6e63,
     railGlow: 0xff7043,
     ambientIntensity: 0.78,
     sunColor: 0xffe0b2
@@ -82,8 +88,9 @@ const COURSE_THEMES = {
     sky: 0x7986cb,
     fog: 0xcfd8dc,
     ground: 0x558b2f,
-    propPrimary: 0x455a64,
-    propAccent: 0xeceff1,
+    propPrimary: 0x33691e,
+    leafTint: 0xdcedc8,
+    propAccent: 0x5d4037,
     railGlow: 0x4fc3f7,
     ambientIntensity: 0.75,
     sunColor: 0xffffff
@@ -92,8 +99,9 @@ const COURSE_THEMES = {
     sky: 0xff8a65,
     fog: 0xffccbc,
     ground: 0xd4a359,
-    propPrimary: 0x8d6e63,
-    propAccent: 0x558b2f,
+    propPrimary: 0x689f38,
+    leafTint: 0xfff9c4,
+    propAccent: 0x795548,
     railGlow: 0xffca28,
     ambientIntensity: 0.8,
     sunColor: 0xffe082
@@ -102,7 +110,8 @@ const COURSE_THEMES = {
     sky: 0x4fc3f7,
     fog: 0xb3e5fc,
     ground: 0x689f38,
-    propPrimary: 0xbf360c,
+    propPrimary: 0x2e7d32,
+    leafTint: 0xe8f5e9,
     propAccent: 0x5d4037,
     railGlow: 0x29b6f6,
     ambientIntensity: 0.76,
@@ -113,7 +122,8 @@ const COURSE_THEMES = {
     fog: 0xb2ebf2,
     ground: 0x2e7d32,
     propPrimary: 0x1b5e20,
-    propAccent: 0xffb300,
+    leafTint: 0xc8e6c9,
+    propAccent: 0x4e342e,
     railGlow: 0x66bb6a,
     ambientIntensity: 0.78,
     sunColor: 0xfff9c4
@@ -123,7 +133,8 @@ const COURSE_THEMES = {
     fog: 0xb3e5fc,
     ground: 0xe6ce9a,
     propPrimary: 0x00897b,
-    propAccent: 0x8d6e63,
+    leafTint: 0xb2dfdb,
+    propAccent: 0x6d4c41,
     railGlow: 0x26c6da,
     ambientIntensity: 0.82,
     sunColor: 0xffffff
@@ -132,8 +143,9 @@ const COURSE_THEMES = {
     sky: 0x311b92,
     fog: 0x7e57c2,
     ground: 0x37474f,
-    propPrimary: 0x7e57c2,
-    propAccent: 0xff5252,
+    propPrimary: 0x512da8,
+    leafTint: 0xd1c4e9,
+    propAccent: 0x455a64,
     railGlow: 0xff4081,
     ambientIntensity: 0.68,
     sunColor: 0xd1c4e9
@@ -150,6 +162,54 @@ function clamp(v, min, max) {
 
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+}
+
+/**
+ * 岩肌・枝葉用の決定論的3Dノイズ（稜線強調付き）
+ */
+function rockNoise3D(x, y, z, seed = 0) {
+  const n1 = Math.sin(x * 2.3 + y * 1.7 + seed * 1.13) * Math.cos(z * 2.1 - x * 1.3 + seed * 0.71);
+  const n2 = Math.sin(x * 4.7 - z * 3.9 + y * 2.8 + seed * 2.37) * 0.5;
+  const n3 = Math.cos(y * 7.3 + x * 5.9 + z * 6.1 - seed * 1.91) * 0.25;
+  const ridge = (1.0 - Math.abs(Math.sin(x * 3.1 + z * 2.7 + y * 1.9 + seed))) * 0.36;
+  return n1 * 0.45 + n2 * 0.3 + n3 * 0.2 + ridge;
+}
+
+/**
+ * 継ぎ目のないトライプラナーUVをジオメトリへ焼き込む
+ */
+function applyTriplanarUVs(geometry, uvScale = 0.55) {
+  const pos = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  if (!pos || !uv) return;
+
+  for (let i = 0; i < pos.count; i += 3) {
+    const ax = pos.getX(i), ay = pos.getY(i), az = pos.getZ(i);
+    const bx = pos.getX(i + 1), by = pos.getY(i + 1), bz = pos.getZ(i + 1);
+    const cx = pos.getX(i + 2), cy = pos.getY(i + 2), cz = pos.getZ(i + 2);
+
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+
+    const nx = Math.abs(uy * vz - uz * vy);
+    const ny = Math.abs(uz * vx - ux * vz);
+    const nz = Math.abs(ux * vy - uy * vx);
+
+    for (let k = 0; k < 3; k++) {
+      const px = pos.getX(i + k);
+      const py = pos.getY(i + k);
+      const pz = pos.getZ(i + k);
+
+      if (nx >= ny && nx >= nz) {
+        uv.setXY(i + k, pz * uvScale + 0.5, py * uvScale + 0.5);
+      } else if (ny >= nx && ny >= nz) {
+        uv.setXY(i + k, px * uvScale + 0.5, pz * uvScale + 0.5);
+      } else {
+        uv.setXY(i + k, px * uvScale + 0.5, py * uvScale + 0.5);
+      }
+    }
+  }
+  uv.needsUpdate = true;
 }
 
 export class TroccoScene3D {
@@ -174,6 +234,7 @@ export class TroccoScene3D {
     this.externalRockTemplate = null;
     this.cartWheels = [];
     this.trackGroup = null;
+    this.bedMat = null;
     this.ties = [];
     this.sceneryGroup = null;
     this.sceneryItems = [];
@@ -189,6 +250,20 @@ export class TroccoScene3D {
     this.groundMaps = { color: null, roughness: null, normal: null };
     this.envRenderTarget = null;
     this.skyTexture = null;
+
+    // リアル自然物用マテリアル＆共有ジオメトリプール
+    this.rockMat = null;
+    this.trunkMat = null;
+    this.leafMat = null;
+    this.shadowBlobMat = null;
+    this.rockMaps = null;
+    this.barkMaps = null;
+    this.foliageMaps = null;
+    this.bedMaps = null;
+    this.rockGeometries = [];
+    this.foliageGeometries = [];
+    this.trunkGeometry = null;
+    this.shadowBlobGeometry = null;
 
     this.particleGroup = null;
     this.particles = [];
@@ -265,6 +340,7 @@ export class TroccoScene3D {
     }
     this.scene.add(this.sunLight);
 
+    this._initSceneryAssets();
     this._buildGround();
     this._buildTrack();
     this._buildCart();
@@ -276,6 +352,115 @@ export class TroccoScene3D {
   }
 
   // =========================================================================
+  // 高精細・自然な岩＆樹木のジオメトリ生成
+  // =========================================================================
+
+  _createSculptedBoulderGeometry(seed = 0) {
+    const THREE = this.THREE;
+    const base = new THREE.IcosahedronGeometry(1, 3);
+    const geo = base.index ? base.toNonIndexed() : base;
+    if (geo !== base) base.dispose();
+
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+
+      const d = rockNoise3D(x, y, z, seed);
+      const r = 1.0 + d * 0.34;
+
+      let vx = x * r * 1.18;
+      let vy = y * r * 0.84;
+      let vz = z * r * 1.06;
+
+      // 底面をやや平らにして地面へ自然に埋まる形状にする
+      if (vy < -0.22) {
+        vy = -0.22 + (vy + 0.22) * 0.32;
+      }
+
+      pos.setXYZ(i, vx, vy, vz);
+    }
+
+    pos.needsUpdate = true;
+    applyTriplanarUVs(geo, 0.55);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  _createOrganicFoliageGeometry(seed = 0) {
+    const THREE = this.THREE;
+    const base = new THREE.IcosahedronGeometry(1, 2);
+    const geo = base.index ? base.toNonIndexed() : base;
+    if (geo !== base) base.dispose();
+
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+
+      const n =
+        Math.sin(x * 3.4 + seed) * Math.cos(z * 3.2 - seed * 0.8) * 0.22 +
+        Math.sin(y * 5.1 + x * 4.3 + seed * 1.7) * 0.12;
+      const r = 1.0 + n;
+
+      let vx = x * r * 1.12;
+      let vy = y * r * 0.78;
+      let vz = z * r * 1.12;
+      if (vy < -0.28) vy *= 0.65;
+
+      pos.setXYZ(i, vx, vy, vz);
+    }
+
+    pos.needsUpdate = true;
+    applyTriplanarUVs(geo, 0.7);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  _initSceneryAssets() {
+    const THREE = this.THREE;
+    const theme = COURSE_THEMES[this.themeKey] || COURSE_THEMES.mix;
+
+    this.rockMat = new THREE.MeshStandardMaterial({
+      color: 0x8d8b84,
+      roughness: 0.9,
+      metalness: 0.04
+    });
+    this.trunkMat = new THREE.MeshStandardMaterial({
+      color: theme.propAccent,
+      roughness: 0.92,
+      metalness: 0.02
+    });
+    this.leafMat = new THREE.MeshStandardMaterial({
+      color: theme.propPrimary,
+      roughness: 0.84,
+      metalness: 0.02
+    });
+    this.shadowBlobMat = new THREE.MeshBasicMaterial({
+      color: 0x0b1510,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false
+    });
+
+    this.rockGeometries = [
+      this._createSculptedBoulderGeometry(1.1),
+      this._createSculptedBoulderGeometry(3.7),
+      this._createSculptedBoulderGeometry(7.3),
+      this._createSculptedBoulderGeometry(12.9)
+    ];
+    this.foliageGeometries = [
+      this._createOrganicFoliageGeometry(2.1),
+      this._createOrganicFoliageGeometry(5.8),
+      this._createOrganicFoliageGeometry(9.4)
+    ];
+    this.trunkGeometry = new THREE.CylinderGeometry(0.16, 0.38, 3.0, 10, 1);
+    this.shadowBlobGeometry = new THREE.CircleGeometry(1.4, 16);
+  }
+
+  // =========================================================================
   // 外部 GLB/GLTF ＆ Poly Haven アセット読み込み
   // =========================================================================
 
@@ -284,6 +469,7 @@ export class TroccoScene3D {
     await Promise.allSettled([
       this._loadGltfModels(),
       this._loadPolyHavenGroundTexture(),
+      this._loadPolyHavenSceneryTextures(),
       this._loadPolyHavenEnvironment()
     ]);
   }
@@ -389,12 +575,14 @@ export class TroccoScene3D {
     return res.json();
   }
 
-  _configureRepeatTexture(tex, isColor = false) {
+  _configureRepeatTexture(tex, isColor = false, repeatX = null, repeatY = null) {
     const THREE = this.THREE;
-    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
+    const defaultRep = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
+    const rx = repeatX ?? defaultRep;
+    const ry = repeatY ?? rx;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeat, repeat);
+    tex.repeat.set(rx, ry);
     if (isColor && THREE.SRGBColorSpace) {
       tex.colorSpace = THREE.SRGBColorSpace;
     }
@@ -402,7 +590,7 @@ export class TroccoScene3D {
     return tex;
   }
 
-  _loadTexturePromise(url, isColor = false) {
+  _loadTexturePromise(url, isColor = false, repeatX = null, repeatY = null) {
     return new Promise((resolve, reject) => {
       if (!url || !this.THREE) {
         reject(new Error("Invalid texture URL"));
@@ -412,11 +600,104 @@ export class TroccoScene3D {
       loader.setCrossOrigin("anonymous");
       loader.load(
         url,
-        (tex) => resolve(this._configureRepeatTexture(tex, isColor)),
+        (tex) => resolve(this._configureRepeatTexture(tex, isColor, repeatX, repeatY)),
         undefined,
         (err) => reject(err)
       );
     });
+  }
+
+  async _loadFirstAvailablePolyHavenTexture(
+    material,
+    candidateIds,
+    { repeatX = 2, repeatY = null, resolution = "1k", normalStrength = 1.25, tintHex = 0xffffff } = {}
+  ) {
+    if (!material || !Array.isArray(candidateIds) || candidateIds.length === 0) return null;
+
+    for (const assetId of candidateIds) {
+      try {
+        const files = await this._fetchPolyHavenFiles(assetId);
+        const resKey = files?.diff?.[resolution] ? resolution : "1k";
+
+        const diffUrl = files?.diff?.[resKey]?.jpg?.url || files?.diff?.[resKey]?.png?.url;
+        const roughUrl = files?.rough?.[resKey]?.jpg?.url || files?.rough?.[resKey]?.png?.url;
+        const normalUrl =
+          files?.nor_gl?.[resKey]?.jpg?.url ||
+          files?.nor_gl?.[resKey]?.png?.url ||
+          files?.nor_dx?.[resKey]?.jpg?.url;
+
+        if (!diffUrl) continue;
+
+        const [diffTex, roughTex, normalTex] = await Promise.all([
+          this._loadTexturePromise(diffUrl, true, repeatX, repeatY).catch(() => null),
+          roughUrl ? this._loadTexturePromise(roughUrl, false, repeatX, repeatY).catch(() => null) : Promise.resolve(null),
+          normalUrl ? this._loadTexturePromise(normalUrl, false, repeatX, repeatY).catch(() => null) : Promise.resolve(null)
+        ]);
+
+        if (this.disposed || !material) return null;
+        if (!diffTex) continue;
+
+        material.map = diffTex;
+        material.color.setHex(tintHex);
+        if (roughTex) {
+          material.roughnessMap = roughTex;
+          material.roughness = 0.95;
+        }
+        if (normalTex) {
+          material.normalMap = normalTex;
+          if (material.normalScale) {
+            material.normalScale.set(normalStrength, normalStrength);
+          }
+        }
+        material.needsUpdate = true;
+        return { color: diffTex, roughness: roughTex, normal: normalTex };
+      } catch {
+        // 次の候補IDを試す
+      }
+    }
+    return null;
+  }
+
+  async _loadPolyHavenSceneryTextures() {
+    const {
+      rockTextureIds,
+      barkTextureIds,
+      foliageTextureIds,
+      ballastTextureIds
+    } = this.polyHavenConfig;
+
+    const theme = COURSE_THEMES[this.themeKey] || COURSE_THEMES.mix;
+
+    const [rockMaps, barkMaps, foliageMaps, bedMaps] = await Promise.all([
+      this._loadFirstAvailablePolyHavenTexture(this.rockMat, rockTextureIds, {
+        repeatX: 2.2,
+        normalStrength: 1.55,
+        tintHex: 0xffffff
+      }),
+      this._loadFirstAvailablePolyHavenTexture(this.trunkMat, barkTextureIds, {
+        repeatX: 2,
+        repeatY: 3,
+        normalStrength: 1.35,
+        tintHex: 0xffffff
+      }),
+      this._loadFirstAvailablePolyHavenTexture(this.leafMat, foliageTextureIds, {
+        repeatX: 2.5,
+        normalStrength: 1.15,
+        tintHex: theme.leafTint || 0xffffff
+      }),
+      this._loadFirstAvailablePolyHavenTexture(this.bedMat, ballastTextureIds, {
+        repeatX: 2,
+        repeatY: 55,
+        normalStrength: 1.1,
+        tintHex: 0xd7ccc8
+      })
+    ]);
+
+    if (this.disposed) return;
+    this.rockMaps = rockMaps;
+    this.barkMaps = barkMaps;
+    this.foliageMaps = foliageMaps;
+    this.bedMaps = bedMaps;
   }
 
   async _loadPolyHavenGroundTexture() {
@@ -568,15 +849,16 @@ export class TroccoScene3D {
     this.scene.add(this.trackGroup);
 
     const bedGeo = new THREE.BoxGeometry(4.2, 0.16, 150);
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0x6d5d53, roughness: 0.92 });
-    const bed = new THREE.Mesh(bedGeo, bedMat);
+    this.bedMat = new THREE.MeshStandardMaterial({ color: 0x6d5d53, roughness: 0.92 });
+    const bed = new THREE.Mesh(bedGeo, this.bedMat);
     bed.position.set(0, 0.02, -55);
+    bed.receiveShadow = true;
     this.trackGroup.add(bed);
 
     const railMat = new THREE.MeshStandardMaterial({
       color: 0xcfd8dc,
-      metalness: 0.65,
-      roughness: 0.3
+      metalness: 0.72,
+      roughness: 0.26
     });
     const railGeo = new THREE.BoxGeometry(0.14, 0.14, 150);
     for (const x of [-1.05, 1.05]) {
@@ -607,13 +889,13 @@ export class TroccoScene3D {
 
     const bodyMat = new THREE.MeshStandardMaterial({
       color: 0xd84315,
-      roughness: 0.5,
-      metalness: 0.15
+      roughness: 0.45,
+      metalness: 0.2
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0xffca28,
-      roughness: 0.35,
-      metalness: 0.5
+      roughness: 0.32,
+      metalness: 0.55
     });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.7 });
 
@@ -715,6 +997,15 @@ export class TroccoScene3D {
     createGateSide("right");
   }
 
+  _addGroundShadowBlob(parent, radius = 1.2) {
+    if (!this.shadowBlobGeometry || !this.shadowBlobMat) return;
+    const blob = new this.THREE.Mesh(this.shadowBlobGeometry, this.shadowBlobMat);
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = -0.02;
+    blob.scale.setScalar(radius);
+    parent.add(blob);
+  }
+
   _rebuildScenery() {
     const THREE = this.THREE;
     if (this.sceneryGroup) {
@@ -728,14 +1019,17 @@ export class TroccoScene3D {
     this.sceneryGroup = new THREE.Group();
     this.scene.add(this.sceneryGroup);
 
-    const trunkMat = new THREE.MeshStandardMaterial({ color: theme.propAccent, roughness: 0.85 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: theme.propPrimary, roughness: 0.78 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.85 });
+    if (this.trunkMat) {
+      this.trunkMat.color.setHex(this.barkMaps ? 0xffffff : theme.propAccent);
+    }
+    if (this.leafMat) {
+      this.leafMat.color.setHex(this.foliageMaps ? (theme.leafTint || 0xffffff) : theme.propPrimary);
+    }
 
     for (let i = 0; i < preset.sceneryCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const distX = 7.5 + Math.random() * 24;
-      const posZ = 14 - Math.random() * 125;
+      const distX = 7.2 + Math.random() * 25;
+      const posZ = 14 - Math.random() * 128;
 
       const prop = new THREE.Group();
       const kind = i % 3;
@@ -749,21 +1043,98 @@ export class TroccoScene3D {
         clone.rotation.y = Math.random() * Math.PI * 2;
         prop.add(clone);
       } else if (kind === 0) {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.2, 6), trunkMat);
-        trunk.position.y = 1.1;
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(1.75, 4.2, 7), leafMat);
-        crown.position.y = 3.8;
-        prop.add(trunk, crown);
+        // リアルな多段枝葉の木
+        const treeScale = 0.85 + Math.random() * 0.65;
+        this._addGroundShadowBlob(prop, 1.55 * treeScale);
+
+        const trunk = new THREE.Mesh(this.trunkGeometry, this.trunkMat);
+        trunk.position.y = 1.45 * treeScale;
+        trunk.scale.set(treeScale, treeScale, treeScale);
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        prop.add(trunk);
+
+        const tiers = [
+          { y: 2.9, r: 1.95, h: 1.35 },
+          { y: 4.15, r: 1.5, h: 1.25 },
+          { y: 5.25, r: 0.98, h: 1.1 }
+        ];
+        tiers.forEach((tier, idx) => {
+          const fGeo = this.foliageGeometries[(i + idx) % this.foliageGeometries.length];
+          const crown = new THREE.Mesh(fGeo, this.leafMat);
+          crown.position.set(
+            (Math.random() - 0.5) * 0.25,
+            tier.y * treeScale,
+            (Math.random() - 0.5) * 0.25
+          );
+          crown.scale.set(tier.r * treeScale, tier.h * treeScale, tier.r * treeScale);
+          crown.rotation.y = Math.random() * Math.PI * 2;
+          crown.castShadow = true;
+          crown.receiveShadow = true;
+          prop.add(crown);
+        });
       } else if (kind === 1) {
-        const scale = 1.2 + Math.random() * 2.2;
-        const mound = new THREE.Mesh(new THREE.ConeGeometry(scale * 1.4, scale * 2.0, 4), rockMat);
-        mound.position.y = scale;
-        mound.rotation.y = Math.random() * Math.PI;
-        prop.add(mound);
+        // リアルな岩場クラスター（主岩＋寄り添う小石）
+        const mainScale = 1.05 + Math.random() * 1.65;
+        const mainGeo = this.rockGeometries[i % this.rockGeometries.length];
+
+        this._addGroundShadowBlob(prop, mainScale * 1.18);
+
+        const mainRock = new THREE.Mesh(mainGeo, this.rockMat);
+        mainRock.scale.set(
+          mainScale * (0.95 + Math.random() * 0.35),
+          mainScale * (0.78 + Math.random() * 0.42),
+          mainScale * (0.95 + Math.random() * 0.35)
+        );
+        mainRock.position.y = mainScale * 0.34;
+        mainRock.rotation.set(
+          (Math.random() - 0.5) * 0.22,
+          Math.random() * Math.PI * 2,
+          (Math.random() - 0.5) * 0.22
+        );
+        mainRock.castShadow = true;
+        mainRock.receiveShadow = true;
+        prop.add(mainRock);
+
+        // 足元に寄り添う1〜2個の小さな岩
+        const subCount = 1 + (i % 2);
+        for (let s = 0; s < subCount; s++) {
+          const subScale = mainScale * (0.36 + Math.random() * 0.24);
+          const subGeo = this.rockGeometries[(i + s + 1) % this.rockGeometries.length];
+          const subRock = new THREE.Mesh(subGeo, this.rockMat);
+          const angle = Math.random() * Math.PI * 2;
+          const offset = mainScale * (0.85 + Math.random() * 0.45);
+          subRock.position.set(
+            Math.cos(angle) * offset,
+            subScale * 0.28,
+            Math.sin(angle) * offset
+          );
+          subRock.scale.set(subScale * 1.15, subScale * 0.75, subScale);
+          subRock.rotation.y = Math.random() * Math.PI * 2;
+          subRock.castShadow = true;
+          subRock.receiveShadow = true;
+          prop.add(subRock);
+        }
       } else {
-        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 + Math.random() * 0.8, 0), leafMat);
-        bush.position.y = 1.1;
-        prop.add(bush);
+        // 有機的な低木・茂みクラスター
+        const bushScale = 0.95 + Math.random() * 0.7;
+        this._addGroundShadowBlob(prop, 1.2 * bushScale);
+
+        for (let b = 0; b < 2; b++) {
+          const fGeo = this.foliageGeometries[(i + b) % this.foliageGeometries.length];
+          const mound = new THREE.Mesh(fGeo, this.leafMat);
+          const s = bushScale * (b === 0 ? 1.0 : 0.72);
+          mound.scale.set(s * 1.15, s * 0.85, s * 1.1);
+          mound.position.set(
+            b === 0 ? 0 : (Math.random() - 0.5) * 1.1,
+            s * 0.55,
+            b === 0 ? 0 : (Math.random() - 0.5) * 1.1
+          );
+          mound.rotation.y = Math.random() * Math.PI * 2;
+          mound.castShadow = true;
+          mound.receiveShadow = true;
+          prop.add(mound);
+        }
       }
 
       prop.position.set(side * distX, 0, posZ);
@@ -1101,12 +1472,17 @@ export class TroccoScene3D {
       wheel.rotation.x -= scrollDelta * 1.1;
     }
 
-    // 地面テクスチャも枕木と同じ速度でスクロール
+    // 地面＆線路バラストも枕木と同じ速度でスクロール
     const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
     const uvScroll = scrollDelta * (repeat / 260);
     if (this.groundMaps.color) this.groundMaps.color.offset.y -= uvScroll;
     if (this.groundMaps.roughness) this.groundMaps.roughness.offset.y -= uvScroll;
     if (this.groundMaps.normal) this.groundMaps.normal.offset.y -= uvScroll;
+
+    const bedUvScroll = scrollDelta * (55 / 150);
+    if (this.bedMaps?.color) this.bedMaps.color.offset.y -= bedUvScroll;
+    if (this.bedMaps?.roughness) this.bedMaps.roughness.offset.y -= bedUvScroll;
+    if (this.bedMaps?.normal) this.bedMaps.normal.offset.y -= bedUvScroll;
 
     if (this.mode === "idle") {
       const sway = Math.sin(elapsedSec * 1.4) * 0.3;
@@ -1231,8 +1607,24 @@ export class TroccoScene3D {
     if (this.rightBoardTexture) this.rightBoardTexture.dispose();
     if (this.envRenderTarget) this.envRenderTarget.dispose();
     if (this.skyTexture) this.skyTexture.dispose();
-    for (const tex of Object.values(this.groundMaps)) {
-      if (tex) tex.dispose();
+
+    for (const geo of this.rockGeometries) geo.dispose();
+    for (const geo of this.foliageGeometries) geo.dispose();
+    if (this.trunkGeometry) this.trunkGeometry.dispose();
+    if (this.shadowBlobGeometry) this.shadowBlobGeometry.dispose();
+
+    const mapGroups = [
+      this.groundMaps,
+      this.rockMaps,
+      this.barkMaps,
+      this.foliageMaps,
+      this.bedMaps
+    ];
+    for (const group of mapGroups) {
+      if (!group) continue;
+      for (const tex of Object.values(group)) {
+        if (tex) tex.dispose();
+      }
     }
     if (this.renderer) {
       this.renderer.dispose();
