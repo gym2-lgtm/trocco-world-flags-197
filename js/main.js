@@ -4,7 +4,7 @@
  * 全体統合コントローラー（画面遷移・ゲームループ・ジャイロ/タッチ/キー操作・セーブ管理）
  */
 
-import { COUNTRIES } from "./data.js"; // ※ステップ2のファイル名が countries.js の場合は "./countries.js" に変更してください
+import { COUNTRIES } from "./data.js";
 import { TroccoScene3D } from "./scene3d.js";
 import { AudioEngine } from "./audio.js";
 import { ShareEngine } from "./share.js";
@@ -27,7 +27,7 @@ class ProfileStorageAdapter {
       id,
       name,
       avatarCode: "jp",
-      progress: {}, // { [code]: { blue, gold, star, souvenir, correct, wrong } }
+      progress: {},
       records: {
         endlessBest: 0,
         clearedCourses: {}
@@ -220,13 +220,11 @@ class TroccoWorldFlagsApp {
     this.scene3d = null;
     this.passportUI = null;
 
-    // 選択中の出撃設定
     this.selectedMode = "battle";
     this.selectedCourse = "mix";
     this.selectedDifficulty = "normal";
 
-    // プレイ中ステート
-    this.phase = "title"; // "title" | "playing" | "resolving" | "explanation" | "result" | "passport" | "settings"
+    this.phase = "title";
     this.selectedSide = "left";
     this.questionStartMs = 0;
     this.questionDurationMs = 7500;
@@ -236,7 +234,6 @@ class TroccoWorldFlagsApp {
     this.lastSessionFlags = { isNewRecord: false, isNewSouvenir: false };
     this.toastTimerId = null;
 
-    // ジャイロ管理
     this.gyroListening = false;
     this._onDeviceOrientation = this._onDeviceOrientation.bind(this);
     this._onKeyDown = this._onKeyDown.bind(this);
@@ -261,7 +258,6 @@ class TroccoWorldFlagsApp {
       canvas: $("trocco-canvas") || document.querySelector("canvas"),
       toast: $("toast-container"),
 
-      // 各画面コンテナ
       screens: {
         title: $("screen-title"),
         play: $("screen-play"),
@@ -270,7 +266,6 @@ class TroccoWorldFlagsApp {
         settings: $("screen-settings")
       },
 
-      // タイトル画面
       profileNameLabel: $("title-player-name"),
       profileFlagImg: $("title-player-flag"),
       profileStatsLabel: $("title-player-stats"),
@@ -278,7 +273,6 @@ class TroccoWorldFlagsApp {
       openPassportBtn: $("btn-open-passport"),
       openSettingsBtn: $("btn-open-settings"),
 
-      // プレイ中HUD
       hudProgress: $("hud-progress"),
       hudScore: $("hud-score"),
       hudCombo: $("hud-combo"),
@@ -295,7 +289,6 @@ class TroccoWorldFlagsApp {
       leftOptionLabel: $("left-option-label"),
       rightOptionLabel: $("right-option-label"),
 
-      // 解説オーバーレイ（学習モード・誤答振り返り）
       explainOverlay: $("explain-overlay"),
       explainHeadline: $("explain-headline"),
       explainFlag: $("explain-flag"),
@@ -304,7 +297,6 @@ class TroccoWorldFlagsApp {
       explainCompare: $("explain-compare"),
       btnExplainNext: $("btn-explain-next"),
 
-      // リザルト画面
       resultBadge: $("result-badge"),
       resultScore: $("result-score"),
       resultMeta: $("result-meta"),
@@ -315,11 +307,9 @@ class TroccoWorldFlagsApp {
       btnResultPassport: $("btn-result-passport"),
       btnResultTitle: $("btn-result-title"),
 
-      // パスポート画面
       passportMount: $("passport-mount"),
       btnPassportBack: $("btn-passport-back"),
 
-      // 設定・プロフィール画面
       profileSelect: $("setting-profile-select"),
       profileRenameInput: $("setting-profile-rename"),
       btnProfileRename: $("btn-profile-rename"),
@@ -378,12 +368,7 @@ class TroccoWorldFlagsApp {
     });
   }
 
-  // =========================================================================
-  // イベントバインド
-  // =========================================================================
-
   _bindGlobalEvents() {
-    // 初回操作でWeb Audioを解放
     const unlockOnce = () => {
       AudioEngine.unlock();
       window.removeEventListener("pointerdown", unlockOnce);
@@ -393,7 +378,6 @@ class TroccoWorldFlagsApp {
     window.addEventListener("keydown", unlockOnce);
     window.addEventListener("keydown", this._onKeyDown);
 
-    // モード・コース・難易度ボタン（data属性ベースで柔軟にバインド）
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         AudioEngine.playButton();
@@ -419,7 +403,6 @@ class TroccoWorldFlagsApp {
       });
     });
 
-    // タイトル操作
     this.dom.startBtn?.addEventListener("click", () => {
       AudioEngine.playButton();
       this.startGame();
@@ -433,7 +416,6 @@ class TroccoWorldFlagsApp {
       this.openSettings();
     });
 
-    // プレイ中の左右選択＆即時決定＆中断
     this.dom.btnChooseLeft?.addEventListener("click", () => this.selectSide("left", true));
     this.dom.btnChooseRight?.addEventListener("click", () => this.selectSide("right", true));
     this.dom.btnDecideNow?.addEventListener("click", () => this.confirmCurrentSide());
@@ -442,13 +424,11 @@ class TroccoWorldFlagsApp {
       this.abortToTitle();
     });
 
-    // 解説から次へ
     this.dom.btnExplainNext?.addEventListener("click", () => {
       AudioEngine.playButton();
       this._hideExplanationAndContinue();
     });
 
-    // リザルト操作
     this.dom.btnResultRetry?.addEventListener("click", () => {
       AudioEngine.playButton();
       this.startGame();
@@ -463,7 +443,6 @@ class TroccoWorldFlagsApp {
     });
     this.dom.btnResultShare?.addEventListener("click", () => this._shareLastResult());
 
-    // パスポート・設定の戻る
     this.dom.btnPassportBack?.addEventListener("click", () => {
       AudioEngine.playButton();
       this._renderTitleProfile();
@@ -475,7 +454,6 @@ class TroccoWorldFlagsApp {
       this._showScreen("title");
     });
 
-    // 設定・プロフィール操作
     this.dom.profileSelect?.addEventListener("change", (e) => {
       this.storage.switchProfile(e.target.value);
       this._renderSettingsForm();
@@ -562,10 +540,6 @@ class TroccoWorldFlagsApp {
     });
   }
 
-  // =========================================================================
-  // 画面表示・タイトル更新
-  // =========================================================================
-
   _showScreen(name) {
     this.phase = name === "play" ? "playing" : name;
     for (const [key, el] of Object.entries(this.dom.screens)) {
@@ -649,10 +623,6 @@ class TroccoWorldFlagsApp {
     this._showScreen("title");
   }
 
-  // =========================================================================
-  // ゲーム進行ループ
-  // =========================================================================
-
   startGame() {
     const weakCodes = this.storage.getWeakCodes();
     if (this.selectedCourse === "revenge" && weakCodes.length === 0) {
@@ -684,7 +654,6 @@ class TroccoWorldFlagsApp {
     this.selectedSide = "left";
     this.lastUrgentTickSec = -1;
 
-    // HUD更新
     const s = this.quiz.session;
     if (this.dom.hudProgress) {
       this.dom.hudProgress.textContent = question.total
@@ -721,14 +690,12 @@ class TroccoWorldFlagsApp {
 
     this._updateSideButtonsUI();
 
-    // 3Dシーンと走行音を開始
     this.scene3d?.setupQuestion(question.leftOption, question.rightOption, {
       speedMultiplier: question.speedMultiplier
     });
     this.scene3d?.setSelectedSide(this.selectedSide);
     AudioEngine.startRolling(question.speedMultiplier);
 
-    // カウントダウン開始
     this.questionDurationMs = question.timeLimitSec * 1000;
     this.questionStartMs = performance.now();
     this._stopTimer();
@@ -759,7 +726,6 @@ class TroccoWorldFlagsApp {
     const ratio = Math.min(1, elapsed / this.questionDurationMs);
     const remainSec = Math.ceil(remainingMs / 1000);
 
-    // 3Dゲートの接近度とタイマーUIを更新
     this.scene3d?.setQuestionProgress(ratio);
 
     if (this.dom.hudTimerBar) {
@@ -800,14 +766,12 @@ class TroccoWorldFlagsApp {
     const outcome = this.quiz.submitAnswer(this.selectedSide, elapsedMs);
     if (!outcome) return;
 
-    // 学習履歴・スタンプ保存
     this.storage.recordAnswer({
       code: outcome.target.code,
       isCorrect: outcome.isCorrect,
       stampType: outcome.stampEarned
     });
 
-    // 効果音＋3D突破／落下アニメーション
     if (outcome.isCorrect) {
       AudioEngine.playCorrect(outcome.combo);
     } else {
@@ -819,7 +783,6 @@ class TroccoWorldFlagsApp {
       chosenSide: outcome.chosenSide
     });
 
-    // 学習モードまたは不正解時は解説モーダルを表示
     if (this.selectedMode === "study" || !outcome.isCorrect) {
       this._showExplanation(outcome);
     } else if (outcome.finished) {
@@ -981,10 +944,6 @@ class TroccoWorldFlagsApp {
     }
   }
 
-  // =========================================================================
-  // キーボード ＆ ジャイロ操作
-  // =========================================================================
-
   _onKeyDown(e) {
     if (this.phase === "playing") {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
@@ -1083,10 +1042,3 @@ window.addEventListener("DOMContentLoaded", () => {
   const app = new TroccoWorldFlagsApp();
   app.init();
 });
-```[cite: 5]
-
-### 反映後の確認ポイント
-* `js/main.js` をこの内容で保存して再読み込みし、Console の `Uncaught SyntaxError: Unexpected end of input` が消えているか確認してください[cite: 5]。
-* もし他にもエラーが出たり、画面のレイアウト（巨大化した国旗画像やボタン配置など）が気になる場合は、Console の表示や `style.css` もあわせて確認しましょう[cite: 4]。
-
-まずは `main.js` を更新してみて、動くようになったか教えていただけますか？
