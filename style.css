@@ -1,0 +1,1732 @@
+/* ==========================================================================
+   トロッコアドベンチャー：ワールドフラッグ197
+   スタイル規定：
+   - すべての文字で「メイリオ（Meiryo）」を最優先指定
+   - 細かすぎる文字サイズを禁止（標準16px以上、ラベル最小14px）
+   - 絵文字を使用せず、明確な色・枠線・バッジで視認性を確保
+   ========================================================================== */
+
+:root {
+  --font-main: "Meiryo", "メイリオ", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+
+  --bg-dark: #0b1120;
+  --panel-bg: rgba(15, 23, 42, 0.92);
+  --panel-bg-solid: #111827;
+  --card-bg: rgba(30, 41, 59, 0.94);
+  --card-hover: rgba(51, 65, 85, 0.98);
+  --border-color: rgba(148, 163, 184, 0.35);
+  --border-strong: rgba(226, 232, 240, 0.7);
+
+  --text-main: #f8fafc;
+  --text-sub: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --accent-blue: #2563eb;
+  --accent-blue-hover: #3b82f6;
+  --accent-gold: #d97706;
+  --accent-gold-light: #f59e0b;
+  --accent-green: #059669;
+  --accent-red: #dc2626;
+  --accent-cyan: #0891b2;
+
+  /* ケッペン5大気候帯＋高山気候カラー */
+  --climate-A: #dc2626;
+  --climate-B: #ca8a04;
+  --climate-C: #16a34a;
+  --climate-D: #2563eb;
+  --climate-E: #0284c7;
+  --climate-H: #7c3aed;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  font-family: var(--font-main);
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--text-main);
+  background-color: var(--bg-dark);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font-family: var(--font-main);
+  font-size: 16px;
+  color: inherit;
+}
+
+/* ルビ（ふりがな）表示制御と行間確保 */
+ruby {
+  ruby-position: over;
+}
+
+ruby rt {
+  font-size: 0.68em;
+  line-height: 1.2;
+  color: #fde68a;
+  font-weight: normal;
+}
+
+body.ruby-mode-all {
+  line-height: 2.15;
+}
+
+body.ruby-mode-hard {
+  line-height: 2.0;
+}
+
+body.ruby-mode-none ruby rt {
+  display: none;
+}
+
+/* 3D描画キャンバス（全画面固定） */
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  z-index: 0;
+}
+
+/* フラッシュ演出オーバーレイ */
+.screen-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.screen-flash.flash-danger {
+  background: radial-gradient(circle, transparent 45%, rgba(220, 38, 38, 0.72) 100%);
+  opacity: 1;
+}
+
+.screen-flash.flash-wrong {
+  background: rgba(220, 38, 38, 0.5);
+  opacity: 1;
+}
+
+.screen-flash.flash-correct {
+  background: rgba(16, 185, 129, 0.35);
+  opacity: 1;
+}
+
+/* アプリルート */
+.app-root {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  min-height: 100vh;
+}
+
+.screen {
+  display: none;
+  width: 100%;
+  min-height: 100vh;
+  padding: 18px;
+}
+
+.screen.active {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   共通パネル・見出し・ボタン
+   ========================================================================== */
+.panel {
+  width: 100%;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(10px);
+}
+
+.panel-wide {
+  max-width: 1120px;
+}
+
+.top-bar {
+  width: 100%;
+  max-width: 1120px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 18px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  backdrop-filter: blur(10px);
+  flex-wrap: wrap;
+}
+
+.top-bar-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.top-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.top-bar-spacer {
+  width: 120px;
+}
+
+.section-block {
+  margin-bottom: 24px;
+}
+
+.section-heading {
+  margin: 0 0 16px;
+  font-size: 22px;
+  font-weight: bold;
+  border-left: 6px solid var(--accent-gold-light);
+  padding-left: 12px;
+}
+
+.sub-heading {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: bold;
+  color: #f1f5f9;
+}
+
+.sub-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.body-text {
+  margin: 0 0 12px;
+  font-size: 17px;
+  color: var(--text-main);
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 18px 0;
+}
+
+/* ボタン */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 17px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+  text-decoration: none;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent-blue);
+  color: #ffffff;
+  border-color: #60a5fa;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-blue-hover);
+}
+
+.btn-secondary {
+  background: rgba(51, 65, 85, 0.95);
+  color: #ffffff;
+  border-color: var(--border-color);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: rgba(71, 85, 105, 1);
+  border-color: var(--border-strong);
+}
+
+.btn-accent {
+  background: var(--accent-gold);
+  color: #ffffff;
+  border-color: #fbbf24;
+}
+
+.btn-accent:hover:not(:disabled) {
+  background: var(--accent-gold-light);
+}
+
+.btn-danger {
+  background: var(--accent-red);
+  color: #ffffff;
+  border-color: #f87171;
+}
+
+.btn-dark {
+  background: rgba(15, 23, 42, 0.88);
+  color: #ffffff;
+  border-color: var(--border-color);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-sub);
+  border-color: var(--border-color);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  color: #ffffff;
+  border-color: #ffffff;
+}
+
+.btn-compact {
+  padding: 9px 15px;
+  font-size: 15px;
+}
+
+.btn-large {
+  padding: 14px 28px;
+  font-size: 19px;
+}
+
+.btn-xlarge {
+  padding: 16px 40px;
+  font-size: 22px;
+}
+
+/* ==========================================================================
+   画面1：プロフィール選択画面
+   ========================================================================== */
+.profile-panel {
+  margin-top: 20px;
+  margin-bottom: 24px;
+}
+
+.title-header {
+  text-align: center;
+  margin-bottom: 26px;
+}
+
+.title-sub {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: bold;
+  color: #fbbf24;
+  letter-spacing: 0.08em;
+}
+
+.title-main {
+  margin: 0;
+  font-size: clamp(26px, 4.5vw, 42px);
+  line-height: 1.3;
+  font-weight: bold;
+  color: #ffffff;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px;
+  background: var(--card-bg);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease, background-color 0.15s ease;
+}
+
+.profile-card:hover {
+  border-color: #fbbf24;
+  background: var(--card-hover);
+  transform: translateY(-2px);
+}
+
+.user-flag-icon {
+  width: 56px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: #1e293b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.user-flag-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-card-name {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.profile-card-stats {
+  font-size: 14px;
+  color: var(--text-sub);
+}
+
+.create-profile-box {
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.create-profile-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 14px;
+  align-items: end;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 15px;
+  font-weight: bold;
+  color: var(--text-sub);
+}
+
+.form-group input,
+.form-group select,
+.setting-row input,
+.setting-row select,
+.filter-group input,
+.filter-group select {
+  width: 100%;
+  padding: 11px 14px;
+  background: #0f172a;
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: #ffffff;
+  font-size: 16px;
+}
+
+.form-group input:focus,
+.form-group select:focus,
+.filter-group input:focus,
+.filter-group select:focus {
+  outline: none;
+  border-color: #60a5fa;
+}
+
+.profile-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   画面2：メインメニュー
+   ========================================================================== */
+.user-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-name {
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.user-progress {
+  font-size: 14px;
+  color: #fde68a;
+  font-weight: bold;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-color);
+  background: var(--card-bg);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.mode-card:hover {
+  transform: translateY(-3px);
+  background: var(--card-hover);
+}
+
+.mode-battle { border-left: 8px solid #ef4444; }
+.mode-reverse { border-left: 8px solid #f59e0b; }
+.mode-study { border-left: 8px solid #10b981; }
+.mode-endless { border-left: 8px solid #3b82f6; }
+.mode-revenge { border-left: 8px solid #a855f7; }
+.mode-passport { border-left: 8px solid #06b6d4; }
+
+.mode-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-color);
+  font-size: 14px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.mode-title {
+  font-size: 23px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mode-desc {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-sub);
+}
+
+.inline-highlight {
+  display: inline-block;
+  margin-left: 4px;
+  color: #f9a8d4;
+  font-weight: bold;
+}
+
+.menu-sub-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   画面3：コース・難易度・学習ステージ選択
+   ========================================================================== */
+.option-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.option-grid-2 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.option-grid-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.option-grid-4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+.select-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-color);
+  background: var(--card-bg);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.select-card:hover {
+  border-color: #93c5fd;
+  background: var(--card-hover);
+}
+
+.select-card.selected {
+  border-color: #fbbf24;
+  background: rgba(30, 58, 138, 0.75);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+}
+
+.select-card-title {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.select-card-meta {
+  font-size: 14px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.select-card-desc {
+  font-size: 14px;
+  color: var(--text-sub);
+}
+
+.stage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 12px;
+}
+
+.stage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-color);
+  background: var(--card-bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.stage-card.selected {
+  border-color: #fbbf24;
+  background: rgba(6, 78, 59, 0.82);
+}
+
+.stage-card-num {
+  font-size: 14px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.stage-card-name {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.stage-card-progress {
+  font-size: 14px;
+  color: var(--text-sub);
+}
+
+.setup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.setup-summary {
+  font-size: 17px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+/* ==========================================================================
+   画面4：ゲームプレイHUD
+   ========================================================================== */
+.play-screen {
+  justify-content: space-between;
+  padding: 14px 18px 20px;
+  pointer-events: none;
+}
+
+.play-screen button {
+  pointer-events: auto;
+}
+
+.play-hud-top {
+  width: 100%;
+  max-width: 1200px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid var(--border-color);
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.hud-pill-strong {
+  background: rgba(30, 58, 138, 0.92);
+  border-color: #93c5fd;
+  font-size: 18px;
+}
+
+.hud-pill-env {
+  color: #fde68a;
+}
+
+.hud-lives {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.life-pip {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: #10b981;
+  border: 2px solid #a7f3d0;
+}
+
+.life-pip.lost {
+  background: rgba(100, 116, 139, 0.35);
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+.play-hud-center {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: auto 0;
+}
+
+.question-box {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid rgba(251, 191, 36, 0.75);
+  border-radius: var(--radius-lg);
+  padding: 16px 22px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.question-prompt {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.question-flag-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.question-flag-wrap img {
+  max-width: 260px;
+  width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: 6px;
+  background: #0f172a;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.question-country-name {
+  font-size: clamp(26px, 4.5vw, 40px);
+  font-weight: bold;
+  color: #ffffff;
+  padding: 10px 0;
+}
+
+.question-hint {
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(30, 58, 138, 0.85);
+  border: 1px solid #93c5fd;
+  font-size: 16px;
+  font-weight: bold;
+  color: #e0f2fe;
+}
+
+.timer-container {
+  width: 100%;
+  max-width: 520px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+}
+
+.timer-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.timer-label,
+.timer-unit {
+  font-size: 16px;
+  font-weight: bold;
+  color: var(--text-sub);
+}
+
+.timer-value {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-value.urgent {
+  color: #f87171;
+}
+
+.timer-bar-track {
+  width: 100%;
+  height: 12px;
+  background: rgba(51, 65, 85, 0.9);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.timer-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #fbbf24);
+  transition: width 0.08s linear;
+}
+
+.timer-bar-fill.urgent {
+  background: #ef4444;
+}
+
+.study-feedback {
+  width: 100%;
+  max-width: 620px;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  font-size: 20px;
+  font-weight: bold;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+}
+
+.study-feedback.correct {
+  background: rgba(6, 95, 70, 0.96);
+  border: 2px solid #34d399;
+  color: #ffffff;
+}
+
+.study-feedback.wrong {
+  background: rgba(153, 27, 27, 0.96);
+  border: 2px solid #fca5a5;
+  color: #ffffff;
+}
+
+/* 左右選択パネル */
+.play-hud-bottom {
+  width: 100%;
+  max-width: 1120px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.choice-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.choice-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 124px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 3px solid rgba(148, 163, 184, 0.55);
+  background: rgba(15, 23, 42, 0.9);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.choice-panel.selected {
+  border-color: #fbbf24;
+  background: rgba(30, 58, 138, 0.94);
+  transform: scale(1.02);
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.45);
+}
+
+.choice-direction {
+  font-size: 15px;
+  font-weight: bold;
+  color: #93c5fd;
+}
+
+.choice-label {
+  font-size: clamp(20px, 3.2vw, 30px);
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.choice-flag-wrap img {
+  max-width: 180px;
+  max-height: 108px;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 6px;
+  display: block;
+}
+
+.choice-selected-badge {
+  display: none;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.choice-panel.selected .choice-selected-badge {
+  display: inline-block;
+}
+
+.play-control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.85);
+  flex-wrap: wrap;
+}
+
+.control-guide {
+  font-size: 15px;
+  color: var(--text-sub);
+  font-weight: bold;
+}
+
+.play-control-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   画面5：リザルト＆地理学習カード
+   ========================================================================== */
+.result-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 24px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(30, 58, 138, 0.92), rgba(15, 23, 42, 0.95));
+  border: 2px solid #60a5fa;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.result-banner.cleared {
+  background: linear-gradient(135deg, rgba(6, 95, 70, 0.92), rgba(15, 23, 42, 0.95));
+  border-color: #34d399;
+}
+
+.result-banner.failed {
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.92), rgba(15, 23, 42, 0.95));
+  border-color: #f87171;
+}
+
+.result-badge {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.result-headline {
+  margin: 0 0 6px;
+  font-size: clamp(24px, 3.8vw, 34px);
+  font-weight: bold;
+}
+
+.result-subline {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text-sub);
+}
+
+.souvenir-box {
+  padding: 14px 20px;
+  border-radius: var(--radius-md);
+  background: rgba(120, 53, 15, 0.9);
+  border: 2px solid #fbbf24;
+  min-width: 240px;
+}
+
+.souvenir-tag {
+  display: block;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.souvenir-name {
+  font-size: 21px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.souvenir-country {
+  font-size: 15px;
+  color: #fef3c7;
+}
+
+.result-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.tab-bar {
+  display: flex;
+  gap: 8px;
+  border-bottom: 2px solid var(--border-color);
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.tab-btn {
+  padding: 12px 20px;
+  background: transparent;
+  border: none;
+  border-bottom: 4px solid transparent;
+  font-size: 17px;
+  font-weight: bold;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  color: #ffffff;
+  border-bottom-color: #fbbf24;
+}
+
+/* 地理学習カード本体 */
+.geo-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.geo-card {
+  background: var(--card-bg);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.geo-card.is-wrong {
+  border-color: #f87171;
+}
+
+.geo-card.is-correct {
+  border-color: #34d399;
+}
+
+/* 間違えた国旗の比較エリア */
+.compare-box {
+  background: rgba(127, 29, 29, 0.42);
+  border: 2px solid #f87171;
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+.compare-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #fecaca;
+}
+
+.compare-flags-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.compare-flag-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: rgba(15, 23, 42, 0.8);
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+
+.compare-flag-role {
+  font-size: 14px;
+  font-weight: bold;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.compare-flag-role.correct {
+  background: #065f46;
+  color: #a7f3d0;
+}
+
+.compare-flag-role.chosen {
+  background: #991b1b;
+  color: #fecaca;
+}
+
+.compare-flag-item img {
+  max-width: 160px;
+  max-height: 100px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 4px;
+}
+
+.compare-flag-name {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.compare-point {
+  margin: 0;
+  padding: 12px 14px;
+  background: rgba(15, 23, 42, 0.88);
+  border-left: 5px solid #fbbf24;
+  border-radius: 6px;
+  font-size: 16px;
+}
+
+/* 地理カード上部（国旗・基本情報・ミニ世界地図） */
+.geo-card-header {
+  display: grid;
+  grid-template-columns: auto 1fr 220px;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.geo-flag-main {
+  width: 148px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: 6px;
+  display: block;
+}
+
+.geo-country-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.geo-meta-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 16px;
+  color: var(--text-sub);
+}
+
+.geo-map-box {
+  background: #0f172a;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  text-align: center;
+}
+
+.geo-map-box svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.geo-map-caption {
+  font-size: 14px;
+  color: var(--text-sub);
+  margin-top: 4px;
+}
+
+/* 地理セクションブロック */
+.geo-sections-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.geo-section {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+}
+
+.geo-section-full {
+  grid-column: 1 / -1;
+}
+
+.geo-section-label {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.climate-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-right: 8px;
+  margin-bottom: 6px;
+}
+
+.climate-A { background: var(--climate-A); }
+.climate-B { background: var(--climate-B); color: #0f172a; }
+.climate-C { background: var(--climate-C); }
+.climate-D { background: var(--climate-D); }
+.climate-E { background: var(--climate-E); }
+.climate-H { background: var(--climate-H); }
+
+.geo-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.geo-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(51, 65, 85, 0.9);
+  border: 1px solid var(--border-color);
+  font-size: 14px;
+  color: #e2e8f0;
+}
+
+/* タップ式・地理ことば辞典リンク */
+.glossary-term {
+  border-bottom: 2px dotted #fbbf24;
+  color: #fef08a;
+  cursor: pointer;
+  font-weight: bold;
+  padding: 0 2px;
+}
+
+.glossary-term:hover {
+  background: rgba(251, 191, 36, 0.2);
+}
+
+/* ==========================================================================
+   画面6：パスポート図鑑
+   ========================================================================== */
+.region-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.region-bar-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.region-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 12px;
+  background: #0f172a;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6, #10b981);
+}
+
+.filter-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-group label {
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--text-sub);
+}
+
+.count-info {
+  margin-bottom: 14px;
+  font-size: 17px;
+  font-weight: bold;
+  color: #fde68a;
+}
+
+.passport-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 14px;
+}
+
+.passport-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-color);
+  background: var(--card-bg);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.passport-card:hover {
+  transform: translateY(-2px);
+  border-color: #93c5fd;
+}
+
+.passport-card.locked .passport-flag-img {
+  filter: brightness(0.15) contrast(1.2);
+}
+
+.passport-flag-img {
+  width: 100%;
+  height: 98px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: #0f172a;
+}
+
+.passport-country-name {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.stamp-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stamp-badge {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.stamp-blue {
+  background: #1d4ed8;
+  color: #dbeafe;
+}
+
+.stamp-gold {
+  background: #b45309;
+  color: #fef3c7;
+}
+
+.stamp-star {
+  background: #7c3aed;
+  color: #ede9fe;
+}
+
+.stamp-none {
+  background: #334155;
+  color: #94a3b8;
+}
+
+.souvenirs-grid,
+.glossary-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.souvenir-card,
+.glossary-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+}
+
+.souvenir-card-title,
+.glossary-card-title {
+  font-size: 19px;
+  font-weight: bold;
+  color: #fde68a;
+  margin-bottom: 6px;
+}
+
+/* ==========================================================================
+   モーダル・ランキング・シェア・トースト
+   ========================================================================== */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.modal-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 620px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg-solid);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.modal-card-wide {
+  max-width: 940px;
+}
+
+.modal-card-small {
+  max-width: 520px;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.modal-header-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: bold;
+}
+
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.setting-row label {
+  font-size: 16px;
+  font-weight: bold;
+  color: var(--text-sub);
+}
+
+.setting-control-inline {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.setting-danger-zone {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px;
+  background: rgba(127, 29, 29, 0.35);
+  border: 1px solid #f87171;
+  border-radius: var(--radius-sm);
+}
+
+.ranking-table-wrap {
+  overflow-x: auto;
+}
+
+.ranking-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+
+.ranking-table th,
+.ranking-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.ranking-table th {
+  background: rgba(30, 41, 59, 0.9);
+  color: #fde68a;
+  font-weight: bold;
+}
+
+.glossary-reading {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: bold;
+  color: #93c5fd;
+}
+
+.glossary-example {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: rgba(30, 41, 59, 0.85);
+  border-radius: 6px;
+  font-size: 15px;
+  color: #fde68a;
+}
+
+.glossary-saved-note {
+  margin: 0;
+  font-size: 14px;
+  color: #6ee7b7;
+}
+
+.share-modal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+#share-card-canvas {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-color);
+}
+
+.share-modal-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.credit-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  padding: 12px 24px;
+  background: #1e293b;
+  color: #ffffff;
+  border: 2px solid #fbbf24;
+  border-radius: var(--radius-sm);
+  font-size: 16px;
+  font-weight: bold;
+  box-shadow: var(--shadow-lg);
+}
+
+/* ==========================================================================
+   レスポンシブ対応（スマートフォン・タブレット）
+   ========================================================================== */
+@media (max-width: 820px) {
+  .screen {
+    padding: 10px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .create-profile-form {
+    grid-template-columns: 1fr;
+  }
+
+  .geo-card-header {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .geo-flag-main {
+    margin: 0 auto;
+  }
+
+  .geo-map-box {
+    max-width: 280px;
+    margin: 0 auto;
+  }
+
+  .geo-sections-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .compare-flags-row {
+    grid-template-columns: 1fr;
+  }
+
+  .choice-row {
+    gap: 10px;
+  }
+
+  .choice-panel {
+    min-height: 112px;
+    padding: 12px;
+  }
+
+  .top-bar-spacer {
+    display: none;
+  }
+}
