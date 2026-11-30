@@ -293,7 +293,7 @@
     buildTroccoCart();
     buildSparkParticles();
 
-    applyQualitySettings(currentQuality);
+    setQuality(currentQuality);
     setArea(1);
 
     global.addEventListener("resize", handleResize);
