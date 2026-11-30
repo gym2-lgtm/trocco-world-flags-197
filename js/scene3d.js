@@ -462,7 +462,7 @@ export class TroccoScene3D {
     }
   }
 
-  async _loadPolyHavenEnvironment() {
+ async _loadPolyHavenEnvironment() {
     const { hdriId, hdriResolution } = this.polyHavenConfig;
     if (!hdriId || !this.scene || !this.renderer) return;
 
@@ -474,9 +474,9 @@ export class TroccoScene3D {
 
     try {
       const files = await this._fetchPolyHavenFiles(hdriId);
-      const resKey = files?.hdri?.[hdriResolution] ? hdriResolution : "1k";
-      const hdrUrl = files?.hdri?.[resKey]?.hdr;
-      if (!hdrUrl) return;
+      const resKey = files?.hdri?.[hdriResolution]?.hdr?.url ? hdriResolution : "1k";
+      const hdrUrl = files?.hdri?.[resKey]?.hdr?.url;
+      if (typeof hdrUrl !== "string") return;
 
       const loader = new RGBELoader();
       loader.setCrossOrigin("anonymous");
