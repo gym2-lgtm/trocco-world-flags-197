@@ -1,7 +1,7 @@
 /**
  * js/scene3d.js
  * トロッコアドベンチャー：ワールドフラッグ197
- * Three.js 3Dトロッコ空間・コース別テーマ・分岐演出・画質制御・Poly Haven PBR対応版
+ * Three.js 3Dトロッコ空間・GLTF/GLB外部モデル対応・Poly Haven PBR対応版
  */
 
 const QUALITY_PRESETS = {
@@ -9,31 +9,31 @@ const QUALITY_PRESETS = {
     maxPixelRatio: 2,
     antialias: true,
     shadows: true,
-    sceneryCount: 52,
-    particleCount: 100,
-    fogNear: 24,
-    fogFar: 120,
-    texRepeat: 28
+    sceneryCount: 44,
+    particleCount: 90,
+    fogNear: 22,
+    fogFar: 110,
+    texRepeat: 24
   },
   medium: {
     maxPixelRatio: 1.5,
     antialias: true,
-    shadows: true,
-    sceneryCount: 32,
-    particleCount: 60,
-    fogNear: 20,
-    fogFar: 98,
-    texRepeat: 20
+    shadows: false,
+    sceneryCount: 28,
+    particleCount: 55,
+    fogNear: 18,
+    fogFar: 92,
+    texRepeat: 18
   },
   low: {
     maxPixelRatio: 1,
     antialias: false,
     shadows: false,
-    sceneryCount: 16,
+    sceneryCount: 14,
     particleCount: 24,
-    fogNear: 16,
-    fogFar: 78,
-    texRepeat: 14
+    fogNear: 15,
+    fogFar: 74,
+    texRepeat: 12
   }
 };
 
@@ -44,126 +44,99 @@ const POLY_HAVEN_DEFAULTS = {
   groundResolution: "1k"
 };
 
+/**
+ * 外部3Dモデル設定（必要に応じて ./models/xxx.glb のURLを設定）
+ * 未設定または読み込み失敗時はプリミティブ造形にフォールバックします。
+ */
+const EXTERNAL_MODEL_DEFAULTS = {
+  cartUrl: null,   // 例: "./models/trocco_cart.glb"
+  treeUrl: null,   // 例: "./models/tree.glb"
+  rockUrl: null,   // 例: "./models/rock.glb"
+  cartScale: 1.0,
+  treeScale: 1.0,
+  rockScale: 1.0
+};
+
 const COURSE_THEMES = {
   mix: {
-    sky: 0x5ba8e6,
-    fog: 0x9ad0f5,
-    ground: 0x4b7f3b,
-    propPrimary: 0x2f5d2c,
-    propAccent: 0x6d4c3d,
+    sky: 0x6ec6ff,
+    fog: 0x9ad8ff,
+    ground: 0x4caf50,
+    propPrimary: 0x2e7d32,
+    propAccent: 0x8d6e63,
     railGlow: 0xffca28,
-    ambientIntensity: 0.45,
-    hemiSky: 0x9cd4ff,
-    hemiGround: 0x4b5320,
-    hemiIntensity: 0.65,
-    sunColor: 0xfff4d6,
-    sunIntensity: 1.55,
-    envIntensity: 0.55
+    ambientIntensity: 0.72,
+    sunColor: 0xfff8e1
   },
   asia: {
-    sky: 0xe68a3e,
-    fog: 0xf4b97a,
-    ground: 0x6b8e3d,
-    propPrimary: 0x9e3b24,
-    propAccent: 0xc99b3b,
-    railGlow: 0xff8a3d,
-    ambientIntensity: 0.45,
-    hemiSky: 0xffc482,
-    hemiGround: 0x5d4b26,
-    hemiIntensity: 0.65,
-    sunColor: 0xffd89b,
-    sunIntensity: 1.65,
-    envIntensity: 0.6
+    sky: 0xffb74d,
+    fog: 0xffcc80,
+    ground: 0x7cb342,
+    propPrimary: 0xd84315,
+    propAccent: 0xffd54f,
+    railGlow: 0xff7043,
+    ambientIntensity: 0.75,
+    sunColor: 0xffe0b2
   },
   europe: {
-    sky: 0x5c72a8,
-    fog: 0x9fb0cf,
-    ground: 0x4d7339,
-    propPrimary: 0x3f5361,
-    propAccent: 0xcfd8dc,
-    railGlow: 0x64b5f6,
-    ambientIntensity: 0.42,
-    hemiSky: 0xa6b9de,
-    hemiGround: 0x3e4c36,
-    hemiIntensity: 0.65,
-    sunColor: 0xfffaf0,
-    sunIntensity: 1.45,
-    envIntensity: 0.6
+    sky: 0x7986cb,
+    fog: 0xb0bec5,
+    ground: 0x558b2f,
+    propPrimary: 0x455a64,
+    propAccent: 0xeceff1,
+    railGlow: 0x4fc3f7,
+    ambientIntensity: 0.7,
+    sunColor: 0xffffff
   },
   africa: {
-    sky: 0xd97742,
-    fog: 0xebb186,
-    ground: 0xc4934f,
-    propPrimary: 0x7a563b,
-    propAccent: 0x5c7838,
-    railGlow: 0xffb300,
-    ambientIntensity: 0.48,
-    hemiSky: 0xffcb99,
-    hemiGround: 0x7a5429,
-    hemiIntensity: 0.65,
-    sunColor: 0xffe2a8,
-    sunIntensity: 1.8,
-    envIntensity: 0.65
+    sky: 0xff8a65,
+    fog: 0xffab91,
+    ground: 0xd4a359,
+    propPrimary: 0x8d6e63,
+    propAccent: 0x558b2f,
+    railGlow: 0xffca28,
+    ambientIntensity: 0.78,
+    sunColor: 0xffe082
   },
   north_america: {
-    sky: 0x479cd4,
-    fog: 0x8cc9f0,
-    ground: 0x567d38,
-    propPrimary: 0x8f3422,
-    propAccent: 0x5c4033,
-    railGlow: 0x4fc3f7,
-    ambientIntensity: 0.45,
-    hemiSky: 0x99d6ff,
-    hemiGround: 0x47542c,
-    hemiIntensity: 0.65,
-    sunColor: 0xfffbe6,
-    sunIntensity: 1.6,
-    envIntensity: 0.55
+    sky: 0x4fc3f7,
+    fog: 0x81d4fa,
+    ground: 0x689f38,
+    propPrimary: 0xbf360c,
+    propAccent: 0x5d4037,
+    railGlow: 0x29b6f6,
+    ambientIntensity: 0.72,
+    sunColor: 0xfffde7
   },
   south_america: {
-    sky: 0x3b9ab8,
-    fog: 0x7ecad9,
-    ground: 0x2e6b34,
-    propPrimary: 0x1f4f28,
-    propAccent: 0xd49b27,
+    sky: 0x4dd0e1,
+    fog: 0x80deea,
+    ground: 0x2e7d32,
+    propPrimary: 0x1b5e20,
+    propAccent: 0xffb300,
     railGlow: 0x66bb6a,
-    ambientIntensity: 0.46,
-    hemiSky: 0x8ae0ed,
-    hemiGround: 0x294726,
-    hemiIntensity: 0.65,
-    sunColor: 0xfff7cc,
-    sunIntensity: 1.6,
-    envIntensity: 0.55
+    ambientIntensity: 0.74,
+    sunColor: 0xfff9c4
   },
   oceania: {
-    sky: 0x2c8ec7,
-    fog: 0x7ec5eb,
-    ground: 0xd4b67b,
-    propPrimary: 0x2d6e5e,
-    propAccent: 0x75563e,
-    railGlow: 0x4dd0e1,
-    ambientIntensity: 0.48,
-    hemiSky: 0x99dcff,
-    hemiGround: 0x7d6842,
-    hemiIntensity: 0.68,
-    sunColor: 0xffffff,
-    sunIntensity: 1.75,
-    envIntensity: 0.65
+    sky: 0x29b6f6,
+    fog: 0x80d8ff,
+    ground: 0xe6ce9a,
+    propPrimary: 0x00897b,
+    propAccent: 0x8d6e63,
+    railGlow: 0x26c6da,
+    ambientIntensity: 0.8,
+    sunColor: 0xffffff
   },
   revenge: {
-    sky: 0x25174e,
-    fog: 0x432c7a,
-    ground: 0x2c3540,
-    propPrimary: 0x5e438c,
-    propAccent: 0xd94848,
-    railGlow: 0xff5252,
-    ambientIntensity: 0.38,
-    hemiSky: 0x7c65b8,
-    hemiGround: 0x232833,
-    hemiIntensity: 0.55,
-    sunColor: 0xd8ccf5,
-    sunIntensity: 1.25,
-    envIntensity: 0.45
+    sky: 0x311b92,
+    fog: 0x512da8,
+    ground: 0x37474f,
+    propPrimary: 0x7e57c2,
+    propAccent: 0xff5252,
+    railGlow: 0xff4081,
+    ambientIntensity: 0.65,
+    sunColor: 0xd1c4e9
   }
 };
 
@@ -180,10 +153,11 @@ function easeOutCubic(t) {
 }
 
 export class TroccoScene3D {
-  constructor(canvas, { quality = "medium", THREE = null, polyHaven = null } = {}) {
+  constructor(canvas, { quality = "medium", THREE = null, polyHaven = null, models = null } = {}) {
     this.canvas = canvas;
     this.THREE = THREE || (typeof window !== "undefined" ? window.THREE : null);
     this.polyHavenConfig = { ...POLY_HAVEN_DEFAULTS, ...(polyHaven || {}) };
+    this.modelsConfig = { ...EXTERNAL_MODEL_DEFAULTS, ...(models || {}) };
     this.quality = QUALITY_PRESETS[quality] ? quality : "medium";
     this.themeKey = "mix";
 
@@ -192,9 +166,12 @@ export class TroccoScene3D {
     this.renderer = null;
     this.sunLight = null;
     this.ambientLight = null;
-    this.hemiLight = null;
 
     this.cartGroup = null;
+    this.cartFallbackMeshGroup = null;
+    this.externalCartMesh = null;
+    this.externalTreeTemplate = null;
+    this.externalRockTemplate = null;
     this.cartWheels = [];
     this.trackGroup = null;
     this.ties = [];
@@ -238,7 +215,7 @@ export class TroccoScene3D {
 
     if (this.THREE && this.canvas) {
       this._initScene();
-      this._loadPolyHavenAssets();
+      this._loadExternalAssets();
       this.start();
     } else {
       console.warn("Three.js または Canvas が見つからないため 3D 描画をスキップします。");
@@ -256,7 +233,7 @@ export class TroccoScene3D {
 
     const width = this.canvas.clientWidth || window.innerWidth || 800;
     const height = this.canvas.clientHeight || window.innerHeight || 600;
-    this.camera = new THREE.PerspectiveCamera(60, width / height, 0.2, 180);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 160);
     this.camera.position.set(0, 3.6, 7.6);
     this.camera.lookAt(0, 1.5, -14);
 
@@ -275,29 +252,15 @@ export class TroccoScene3D {
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.05;
     }
-    if (THREE.SRGBColorSpace) {
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    }
 
     this.ambientLight = new THREE.AmbientLight(0xffffff, theme.ambientIntensity);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.hemiIntensity);
-    this.scene.add(this.hemiLight);
-
-    this.sunLight = new THREE.DirectionalLight(theme.sunColor, theme.sunIntensity);
-    this.sunLight.position.set(18, 30, 14);
+    this.sunLight = new THREE.DirectionalLight(theme.sunColor, 1.1);
+    this.sunLight.position.set(16, 28, 12);
     if (preset.shadows) {
       this.sunLight.castShadow = true;
       this.sunLight.shadow.mapSize.set(1024, 1024);
-      this.sunLight.shadow.camera.near = 2;
-      this.sunLight.shadow.camera.far = 90;
-      const d = 28;
-      this.sunLight.shadow.camera.left = -d;
-      this.sunLight.shadow.camera.right = d;
-      this.sunLight.shadow.camera.top = d;
-      this.sunLight.shadow.camera.bottom = -d;
-      this.sunLight.shadow.bias = -0.0005;
     }
     this.scene.add(this.sunLight);
 
@@ -312,15 +275,110 @@ export class TroccoScene3D {
   }
 
   // =========================================================================
-  // Poly Haven テクスチャ / 環境マップ読み込み
+  // 外部 GLB/GLTF ＆ Poly Haven アセット読み込み
   // =========================================================================
 
-  async _loadPolyHavenAssets() {
+  async _loadExternalAssets() {
     if (!this.THREE || this.disposed) return;
     await Promise.allSettled([
+      this._loadGltfModels(),
       this._loadPolyHavenGroundTexture(),
       this._loadPolyHavenEnvironment()
     ]);
+  }
+
+  _loadGltfPromise(url) {
+    return new Promise((resolve, reject) => {
+      const GLTFLoader =
+        this.THREE.GLTFLoader ||
+        (typeof window !== "undefined" ? window.GLTFLoader : null);
+
+      if (!GLTFLoader) {
+        reject(new Error("GLTFLoader が見つかりません"));
+        return;
+      }
+      if (!url) {
+        reject(new Error("モデルURLが未指定です"));
+        return;
+      }
+
+      const loader = new GLTFLoader();
+      loader.setCrossOrigin("anonymous");
+      loader.load(
+        url,
+        (gltf) => resolve(gltf.scene),
+        undefined,
+        (err) => reject(err)
+      );
+    });
+  }
+
+  _enableShadowsOnObject(root, { cast = true, receive = true } = {}) {
+    root.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = cast;
+        obj.receiveShadow = receive;
+      }
+    });
+  }
+
+  async _loadGltfModels() {
+    const { cartUrl, treeUrl, rockUrl, cartScale, treeScale, rockScale } = this.modelsConfig;
+
+    // 1. トロッコ本体モデル（.glb / .gltf）
+    if (cartUrl && this.cartGroup) {
+      try {
+        const cartModel = await this._loadGltfPromise(cartUrl);
+        if (this.disposed || !this.cartGroup) return;
+
+        cartModel.scale.setScalar(cartScale);
+        this._enableShadowsOnObject(cartModel, { cast: true, receive: true });
+
+        if (this.cartFallbackMeshGroup) {
+          this.cartFallbackMeshGroup.visible = false;
+        }
+        if (this.externalCartMesh) {
+          this.cartGroup.remove(this.externalCartMesh);
+        }
+        this.externalCartMesh = cartModel;
+        this.cartGroup.add(cartModel);
+      } catch (err) {
+        console.warn("外部トロッコモデルの読み込みをスキップしました:", err);
+      }
+    }
+
+    // 2. 木・岩テンプレート（.glb / .gltf）
+    let sceneryUpdated = false;
+
+    if (treeUrl) {
+      try {
+        const treeModel = await this._loadGltfPromise(treeUrl);
+        if (this.disposed) return;
+        treeModel.scale.setScalar(treeScale);
+        this._enableShadowsOnObject(treeModel, { cast: true, receive: true });
+        this.externalTreeTemplate = treeModel;
+        sceneryUpdated = true;
+      } catch (err) {
+        console.warn("外部ツリーモデルの読み込みをスキップしました:", err);
+      }
+    }
+
+    if (rockUrl) {
+      try {
+        const rockModel = await this._loadGltfPromise(rockUrl);
+        if (this.disposed) return;
+        rockModel.scale.setScalar(rockScale);
+        this._enableShadowsOnObject(rockModel, { cast: true, receive: true });
+        this.externalRockTemplate = rockModel;
+        sceneryUpdated = true;
+      } catch (err) {
+        console.warn("外部ロックモデルの読み込みをスキップしました:", err);
+      }
+    }
+
+    if (sceneryUpdated && this.scene) {
+      this._rebuildScenery();
+    }
   }
 
   async _fetchPolyHavenFiles(assetId) {
@@ -334,7 +392,7 @@ export class TroccoScene3D {
 
   _configureRepeatTexture(tex, isColor = false) {
     const THREE = this.THREE;
-    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 20;
+    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 18;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeat, repeat);
@@ -441,8 +499,7 @@ export class TroccoScene3D {
       }
       this.envRenderTarget = envRT;
       this.scene.environment = envRT.texture;
-      this.scene.environmentIntensity =
-        COURSE_THEMES[this.themeKey]?.envIntensity ?? 0.55;
+      this.scene.environmentIntensity = 0.55;
 
       hdrTexture.dispose();
       pmremGenerator.dispose();
@@ -459,7 +516,7 @@ export class TroccoScene3D {
     const THREE = this.THREE;
     const theme = COURSE_THEMES[this.themeKey];
 
-    const groundGeo = new THREE.PlaneGeometry(260, 280);
+    const groundGeo = new THREE.PlaneGeometry(240, 260);
     this.groundMat = new THREE.MeshStandardMaterial({
       color: theme.ground,
       roughness: 0.88,
@@ -467,7 +524,7 @@ export class TroccoScene3D {
     });
     this.groundMesh = new THREE.Mesh(groundGeo, this.groundMat);
     this.groundMesh.rotation.x = -Math.PI / 2;
-    this.groundMesh.position.set(0, -0.05, -80);
+    this.groundMesh.position.set(0, -0.05, -70);
     this.groundMesh.receiveShadow = true;
     this.scene.add(this.groundMesh);
   }
@@ -477,37 +534,30 @@ export class TroccoScene3D {
     this.trackGroup = new THREE.Group();
     this.scene.add(this.trackGroup);
 
-    const bedGeo = new THREE.BoxGeometry(4.4, 0.18, 160);
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0x5c4f46, roughness: 0.94, metalness: 0.02 });
+    const bedGeo = new THREE.BoxGeometry(4.2, 0.16, 150);
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0x6d5d53, roughness: 0.92 });
     const bed = new THREE.Mesh(bedGeo, bedMat);
-    bed.position.set(0, 0.02, -60);
-    bed.receiveShadow = true;
+    bed.position.set(0, 0.02, -55);
     this.trackGroup.add(bed);
 
     const railMat = new THREE.MeshStandardMaterial({
-      color: 0xd5dde3,
-      metalness: 0.82,
-      roughness: 0.22
+      color: 0xcfd8dc,
+      metalness: 0.65,
+      roughness: 0.3
     });
-    const railGeo = new THREE.BoxGeometry(0.12, 0.16, 160);
-    const basePlateGeo = new THREE.BoxGeometry(0.24, 0.05, 160);
-
+    const railGeo = new THREE.BoxGeometry(0.14, 0.14, 150);
     for (const x of [-1.05, 1.05]) {
-      const plate = new THREE.Mesh(basePlateGeo, railMat);
-      plate.position.set(x, 0.12, -60);
       const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(x, 0.21, -60);
-      rail.castShadow = true;
-      this.trackGroup.add(plate, rail);
+      rail.position.set(x, 0.18, -55);
+      this.trackGroup.add(rail);
     }
 
-    const tieGeo = new THREE.BoxGeometry(3.2, 0.13, 0.38);
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0x473026, roughness: 0.88, metalness: 0.05 });
+    const tieGeo = new THREE.BoxGeometry(3.1, 0.12, 0.36);
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.85 });
     this.ties = [];
-    for (let i = 0; i < 44; i++) {
+    for (let i = 0; i < 42; i++) {
       const tie = new THREE.Mesh(tieGeo, tieMat);
       tie.position.set(0, 0.1, 14 - i * 3.0);
-      tie.receiveShadow = true;
       this.trackGroup.add(tie);
       this.ties.push(tie);
     }
@@ -519,97 +569,44 @@ export class TroccoScene3D {
     this.cartGroup.position.set(0, 0.25, 1.5);
     this.scene.add(this.cartGroup);
 
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: 0xb83818,
-      roughness: 0.42,
-      metalness: 0.28
+    this.cartFallbackMeshGroup = new THREE.Group();
+    this.cartGroup.add(this.cartFallbackMeshGroup);
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0xd84315,
+      roughness: 0.5,
+      metalness: 0.15
     });
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x3a4652,
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xffca28,
       roughness: 0.35,
-      metalness: 0.78
+      metalness: 0.5
     });
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xd9a426,
-      roughness: 0.28,
-      metalness: 0.85
-    });
-    const woodMat = new THREE.MeshStandardMaterial({
-      color: 0x5c3d28,
-      roughness: 0.82,
-      metalness: 0.05
-    });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.7 });
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.22, 2.76), steelMat);
-    chassis.position.set(0, 0.36, 0);
-    chassis.castShadow = true;
-    this.cartGroup.add(chassis);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 2.7), bodyMat);
+    base.position.set(0, 0.72, 0);
+    base.castShadow = true;
+    this.cartFallbackMeshGroup.add(base);
 
-    const sideGeo = new THREE.BoxGeometry(0.14, 0.76, 2.66);
-    for (const sx of [-0.94, 0.94]) {
-      const sidePanel = new THREE.Mesh(sideGeo, hullMat);
-      sidePanel.position.set(sx, 0.84, 0);
-      sidePanel.castShadow = true;
-      this.cartGroup.add(sidePanel);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.16, 2.84), trimMat);
+    rim.position.set(0, 1.2, 0);
+    this.cartFallbackMeshGroup.add(rim);
 
-      for (const rz of [-0.95, 0, 0.95]) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.82, 0.12), steelMat);
-        rib.position.set(sx + (sx < 0 ? -0.02 : 0.02), 0.84, rz);
-        this.cartGroup.add(rib);
-      }
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.15, 2.4), darkMat);
+    inner.position.set(0, 1.22, 0);
+    this.cartFallbackMeshGroup.add(inner);
+
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff59d });
+    for (const x of [-0.62, 0.62]) {
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12), lampMat);
+      lamp.rotation.x = Math.PI / 2;
+      lamp.position.set(x, 0.85, -1.38);
+      this.cartFallbackMeshGroup.add(lamp);
     }
 
-    const endGeo = new THREE.BoxGeometry(2.02, 0.76, 0.14);
-    for (const ez of [-1.26, 1.26]) {
-      const endPanel = new THREE.Mesh(endGeo, hullMat);
-      endPanel.position.set(0, 0.84, ez);
-      endPanel.castShadow = true;
-      this.cartGroup.add(endPanel);
-    }
-
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.14, 2.38), woodMat);
-    floor.position.set(0, 0.52, 0);
-    this.cartGroup.add(floor);
-
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.12, 2.86), brassMat);
-    rim.position.set(0, 1.24, 0);
-    this.cartGroup.add(rim);
-
-    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 0.22), steelMat);
-    bumper.position.set(0, 0.45, -1.44);
-    this.cartGroup.add(bumper);
-
-    const lampHousingMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.7, roughness: 0.3 });
-    const lampLensMat = new THREE.MeshStandardMaterial({
-      color: 0xfff8c4,
-      emissive: 0xffd54f,
-      emissiveIntensity: 0.9,
-      roughness: 0.15
-    });
-    for (const lx of [-0.62, 0.62]) {
-      const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.18, 16), lampHousingMat);
-      housing.rotation.x = Math.PI / 2;
-      housing.position.set(lx, 0.88, -1.38);
-
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), lampLensMat);
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(lx, 0.88, -1.48);
-
-      this.cartGroup.add(housing, lens);
-    }
-
-    const axleGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.18, 12);
-    for (const az of [-0.82, 0.82]) {
-      const axle = new THREE.Mesh(axleGeo, steelMat);
-      axle.rotation.z = Math.PI / 2;
-      axle.position.set(0, 0.32, az);
-      this.cartGroup.add(axle);
-    }
-
-    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.16, 20);
-    const flangeGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.05, 20);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x2b343d, metalness: 0.78, roughness: 0.32 });
-
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 14);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.6, roughness: 0.4 });
     this.cartWheels = [];
     const wheelCoords = [
       [-1.02, 0.32, -0.82],
@@ -618,20 +615,11 @@ export class TroccoScene3D {
       [1.02, 0.32, 0.82]
     ];
     for (const [wx, wy, wz] of wheelCoords) {
-      const wheelGroup = new THREE.Group();
-      wheelGroup.position.set(wx, wy, wz);
-
-      const tread = new THREE.Mesh(wheelGeo, wheelMat);
-      tread.rotation.z = Math.PI / 2;
-      tread.castShadow = true;
-
-      const flange = new THREE.Mesh(flangeGeo, wheelMat);
-      flange.rotation.z = Math.PI / 2;
-      flange.position.x = wx < 0 ? 0.06 : -0.06;
-
-      wheelGroup.add(tread, flange);
-      this.cartGroup.add(wheelGroup);
-      this.cartWheels.push(wheelGroup);
+      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, wy, wz);
+      this.cartFallbackMeshGroup.add(wheel);
+      this.cartWheels.push(wheel);
     }
   }
 
@@ -642,12 +630,12 @@ export class TroccoScene3D {
     this.gateGroup.visible = false;
     this.scene.add(this.gateGroup);
 
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x543a2b, roughness: 0.82, metalness: 0.08 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xc5d0d8, metalness: 0.8, roughness: 0.25 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.6, roughness: 0.3 });
 
     for (const dir of [-1, 1]) {
       const branchRail = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 24), railMat);
-      branchRail.position.set(dir * 3.4, 0.14, -2);
+      branchRail.position.set(dir * 3.4, 0.12, -2);
       branchRail.rotation.y = dir * -0.18;
       this.gateGroup.add(branchRail);
     }
@@ -658,25 +646,19 @@ export class TroccoScene3D {
       const sideGroup = new THREE.Group();
       sideGroup.position.set(offsetX, 0, 0);
 
-      const pillarGeo = new THREE.BoxGeometry(0.46, 6.4, 0.46);
+      const pillarGeo = new THREE.BoxGeometry(0.45, 6.2, 0.45);
       const pL = new THREE.Mesh(pillarGeo, pillarMat);
-      pL.position.set(-2.6, 3.2, 0);
-      pL.castShadow = true;
+      pL.position.set(-2.6, 3.1, 0);
       const pR = new THREE.Mesh(pillarGeo, pillarMat);
-      pR.position.set(2.6, 3.2, 0);
-      pR.castShadow = true;
-
-      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.34, 0.52), pillarMat);
-      topBeam.position.set(0, 6.32, 0);
-      sideGroup.add(pL, pR, topBeam);
+      pR.position.set(2.6, 3.1, 0);
+      sideGroup.add(pL, pR);
 
       const frameMat = new THREE.MeshStandardMaterial({
-        color: side === "left" ? 0x1e88e5 : 0xe65100,
+        color: side === "left" ? 0x29b6f6 : 0xff7043,
         emissive: 0x000000,
-        roughness: 0.38,
-        metalness: 0.25
+        roughness: 0.4
       });
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.7, 0.26), frameMat);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.7, 0.25), frameMat);
       frame.position.set(0, 4.35, -0.16);
       sideGroup.add(frame);
 
@@ -713,55 +695,42 @@ export class TroccoScene3D {
     this.sceneryGroup = new THREE.Group();
     this.scene.add(this.sceneryGroup);
 
-    const trunkMat = new THREE.MeshStandardMaterial({ color: theme.propAccent, roughness: 0.88, metalness: 0.04 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: theme.propPrimary, roughness: 0.8, metalness: 0.04 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b7b85, roughness: 0.9, metalness: 0.06 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: theme.propAccent, roughness: 0.85 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: theme.propPrimary, roughness: 0.78 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.85 });
 
     for (let i = 0; i < preset.sceneryCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const distX = 8.0 + Math.random() * 28;
-      const posZ = 14 - Math.random() * 135;
+      const distX = 7.5 + Math.random() * 24;
+      const posZ = 14 - Math.random() * 125;
 
       const prop = new THREE.Group();
-      const kind = i % 4;
+      const kind = i % 3;
 
-      if (kind === 0) {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 2.2, 8), trunkMat);
+      if (kind === 0 && this.externalTreeTemplate) {
+        const clone = this.externalTreeTemplate.clone();
+        clone.rotation.y = Math.random() * Math.PI * 2;
+        prop.add(clone);
+      } else if (kind === 1 && this.externalRockTemplate) {
+        const clone = this.externalRockTemplate.clone();
+        clone.rotation.y = Math.random() * Math.PI * 2;
+        prop.add(clone);
+      } else if (kind === 0) {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.2, 6), trunkMat);
         trunk.position.y = 1.1;
-        trunk.castShadow = true;
-
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.85, 2.8, 10), leafMat);
-        c1.position.y = 2.9;
-        c1.castShadow = true;
-
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.35, 2.4, 10), leafMat);
-        c2.position.y = 4.3;
-        c2.castShadow = true;
-
-        prop.add(trunk, c1, c2);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(1.75, 4.2, 7), leafMat);
+        crown.position.y = 3.8;
+        prop.add(trunk, crown);
       } else if (kind === 1) {
-        const scale = 1.2 + Math.random() * 2.0;
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(scale, 1), rockMat);
-        rock.scale.set(1.25, 0.75, 1.05);
-        rock.position.y = scale * 0.55;
-        rock.rotation.set(Math.random() * 0.4, Math.random() * Math.PI, Math.random() * 0.4);
-        rock.castShadow = true;
-        rock.receiveShadow = true;
-        prop.add(rock);
-      } else if (kind === 2) {
-        const radius = 5.5 + Math.random() * 7.5;
-        const height = 6.0 + Math.random() * 9.0;
-        const hill = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 12), rockMat);
-        hill.position.y = height * 0.48;
-        hill.rotation.y = Math.random() * Math.PI;
-        prop.add(hill);
+        const scale = 1.2 + Math.random() * 2.2;
+        const mound = new THREE.Mesh(new THREE.ConeGeometry(scale * 1.4, scale * 2.0, 4), rockMat);
+        mound.position.y = scale;
+        mound.rotation.y = Math.random() * Math.PI;
+        prop.add(mound);
       } else {
-        const baseScale = 0.95 + Math.random() * 0.7;
-        const b1 = new THREE.Mesh(new THREE.IcosahedronGeometry(baseScale, 1), leafMat);
-        b1.position.set(0, baseScale * 0.75, 0);
-        const b2 = new THREE.Mesh(new THREE.IcosahedronGeometry(baseScale * 0.72, 1), leafMat);
-        b2.position.set(baseScale * 0.75, baseScale * 0.55, 0.25);
-        prop.add(b1, b2);
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 + Math.random() * 0.8, 0), leafMat);
+        bush.position.y = 1.1;
+        prop.add(bush);
       }
 
       prop.position.set(side * distX, 0, posZ);
@@ -842,18 +811,7 @@ export class TroccoScene3D {
       }
     }
     if (this.ambientLight) this.ambientLight.intensity = theme.ambientIntensity;
-    if (this.hemiLight) {
-      this.hemiLight.color.setHex(theme.hemiSky);
-      this.hemiLight.groundColor.setHex(theme.hemiGround);
-      this.hemiLight.intensity = theme.hemiIntensity;
-    }
-    if (this.sunLight) {
-      this.sunLight.color.setHex(theme.sunColor);
-      this.sunLight.intensity = theme.sunIntensity;
-    }
-    if (this.scene.environment) {
-      this.scene.environmentIntensity = theme.envIntensity;
-    }
+    if (this.sunLight) this.sunLight.color.setHex(theme.sunColor);
 
     this._rebuildScenery();
   }
@@ -1093,14 +1051,14 @@ export class TroccoScene3D {
     for (const tie of this.ties) {
       tie.position.z += scrollDelta;
       if (tie.position.z > 16) {
-        tie.position.z -= 44 * 3.0;
+        tie.position.z -= 42 * 3.0;
       }
     }
 
     for (const prop of this.sceneryItems) {
       prop.position.z += scrollDelta;
       if (prop.position.z > 18) {
-        prop.position.z -= 135;
+        prop.position.z -= 125;
       }
     }
 
