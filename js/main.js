@@ -1,7 +1,7 @@
 /**
-- js/main.js
-- トロッコアドベンチャー：ワールドフラッグ197
-- 全体統合コントローラー（画面遷移・ゲームループ・ジャイロ/タッチ/キー操作・セーブ管理）
+ * js/main.js
+ * トロッコアドベンチャー：ワールドフラッグ197
+ * 全体統合コントローラー（画面遷移・ゲームループ・ジャイロ/タッチ/キー操作・セーブ管理）
  */
 
 import { COUNTRIES } from "./data.js"; // ※ステップ2のファイル名が countries.js の場合は "./countries.js" に変更してください
@@ -234,6 +234,7 @@ class TroccoWorldFlagsApp {
     this.lastUrgentTickSec = -1;
     this.lastSessionSummary = null;
     this.lastSessionFlags = { isNewRecord: false, isNewSouvenir: false };
+    this.toastTimerId = null;
 
     // ジャイロ管理
     this.gyroListening = false;
@@ -340,14 +341,12 @@ class TroccoWorldFlagsApp {
         quality: settings.quality || "medium",
         THREE: typeof window !== "undefined" ? window.THREE : null,
         models: {
-          // 外部 .glb モデルを読み込む場合はここにパスを指定（未指定時は標準モデルを使用）
           cartUrl: null,
           cartScale: 1,
           cartRotationY: 0,
           sceneryByCourse: {}
         },
         environment: {
-          // 外部パノラマ画像・HDRI・地面テクスチャを使う場合はここにパスを指定
           panoramaUrl: null,
           hdriUrl: null,
           groundColorUrl: null,
@@ -357,6 +356,14 @@ class TroccoWorldFlagsApp {
       });
       this.scene3d.setTheme(this.selectedCourse);
       this.scene3d.setIdleMode();
+    }
+  }
+
+  _initAudioAndSettings() {
+    const settings = this.storage.getSettings();
+    AudioEngine.setEnabled(settings.soundEnabled !== false);
+    if (settings.gyroEnabled) {
+      this._enableGyro(false);
     }
   }
 
@@ -1020,3 +1027,66 @@ class TroccoWorldFlagsApp {
         return false;
       }
     }
+
+    if (!this.gyroListening) {
+      window.addEventListener("deviceorientation", this._onDeviceOrientation);
+      this.gyroListening = true;
+    }
+    return true;
+  }
+
+  _disableGyro() {
+    if (this.gyroListening) {
+      window.removeEventListener("deviceorientation", this._onDeviceOrientation);
+      this.gyroListening = false;
+    }
+    this.scene3d?.setTiltInput(0);
+  }
+
+  _onDeviceOrientation(e) {
+    if (this.phase !== "playing" || typeof e.gamma !== "number") return;
+    const normalized = Math.max(-1, Math.min(1, e.gamma / 25));
+    this.scene3d?.setTiltInput(normalized);
+    if (normalized <= -0.35) {
+      this.selectSide("left", true);
+    } else if (normalized >= 0.35) {
+      this.selectSide("right", true);
+    }
+  }
+
+  showToast(message) {
+    if (!message) return;
+    if (this.dom?.toast) {
+      this.dom.toast.textContent = message;
+      this.dom.toast.hidden = false;
+      this.dom.toast.classList.add("is-visible");
+      clearTimeout(this.toastTimerId);
+      this.toastTimerId = setTimeout(() => {
+        if (this.dom?.toast) {
+          this.dom.toast.classList.remove("is-visible");
+          this.dom.toast.hidden = true;
+        }
+      }, 2800);
+    } else {
+      console.log(message);
+    }
+  }
+
+  _registerServiceWorker() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const app = new TroccoWorldFlagsApp();
+  app.init();
+});
+```[cite: 5]
+
+### 反映後の確認ポイント
+* `js/main.js` をこの内容で保存して再読み込みし、Console の `Uncaught SyntaxError: Unexpected end of input` が消えているか確認してください[cite: 5]。
+* もし他にもエラーが出たり、画面のレイアウト（巨大化した国旗画像やボタン配置など）が気になる場合は、Console の表示や `style.css` もあわせて確認しましょう[cite: 4]。
+
+まずは `main.js` を更新してみて、動くようになったか教えていただけますか？
