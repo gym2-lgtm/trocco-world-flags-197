@@ -1,767 +1,935 @@
 /**
- * js/storage.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * マルチユーザー（家族共有）データ永続化・統計・ランキング管理モジュール
- *
- * 保存方式：
- * - IndexedDB（大容量・高信頼）＋ LocalStorage（即時バックアップ・フォールバック）
- * - 起動時に initStorage() を1回 await すれば、以降は同期APIとして高速に読み書き可能
+ * storage.js
+ * 学習データ永続化・レベル＆称号・バッジ・デイリーミッション・
+ * 間隔反復（SRS: Spaced Repetition System）管理モジュール
  */
+(function (global) {
+  "use strict";
 
-const DB_NAME = 'TroccoWorldFlags197DB';
-const DB_VERSION = 1;
-const STORE_NAME = 'app_store';
-const RECORD_KEY = 'state_v1';
-const LS_KEY = 'trocco_world_flags_197_state_v1';
+  const STORAGE_KEY = "world_flag_adventure_save_v1";
+  const SAVE_VERSION = 1;
+  const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_SETTINGS = Object.freeze({
-  ruby: 'hard',       // 'all' | 'hard' | 'none'
-  gyro: false,        // boolean
-  quality: 'medium',  // 'high' | 'medium' | 'low'
-  sound: true         // boolean
-});
+  /* 間隔反復（ライトナー方式ベース）の復習間隔（日数） */
+  const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14, 30];
 
-let dbInstance = null;
-let initialized = false;
-let stateCache = createEmptyState();
+  /* レベルに応じた称号テーブル */
+  const RANKS = [
+    { minLevel: 1, title: "たびびと見習い", icon: "🎒" },
+    { minLevel: 3, title: "国旗ウォッチャー", icon: "🔭" },
+    { minLevel: 6, title: "パスポート収集家", icon: "🛂" },
+    { minLevel: 10, title: "大陸アドベンチャー", icon: "🧭" },
+    { minLevel: 15, title: "せかい地図マスター", icon: "🗺️" },
+    { minLevel: 22, title: "国際チャンピオン", icon: "✈️" },
+    { minLevel: 30, title: "地球はかせ", icon: "🌍" },
+    { minLevel: 40, title: "ワールドレジェンド", icon: "👑" }
+  ];
 
-/**
- * 初期状態オブジェクトを生成
- */
-function createEmptyState() {
-  return {
-    version: 1,
-    activeProfileId: null,
-    profiles: []
-  };
-}
-
-/**
- * 安全なディープコピー
- */
-function deepClone(obj) {
-  if (typeof structuredClone === 'function') {
-    return structuredClone(obj);
-  }
-  return JSON.parse(JSON.stringify(obj));
-}
-
-/**
- * ランダムID生成
- */
-function generateId(prefix = 'p') {
-  const rand = Math.random().toString(36).slice(2, 8);
-  return `${prefix}_${Date.now().toString(36)}_${rand}`;
-}
-
-/**
- * プロフィールデータの構造を正規化（旧バージョンや欠損フィールドを補完）
- */
-function normalizeProfile(raw) {
-  const now = Date.now();
-  const settings = {
-    ...DEFAULT_SETTINGS,
-    ...(raw && raw.settings ? raw.settings : {})
-  };
-  if (!['all', 'hard', 'none'].includes(settings.ruby)) {
-    settings.ruby = 'hard';
-  }
-  if (!['high', 'medium', 'low'].includes(settings.quality)) {
-    settings.quality = 'medium';
-  }
-  settings.gyro = Boolean(settings.gyro);
-  settings.sound = settings.sound !== false;
-
-  const rawStats = (raw && raw.stats) || {};
-  return {
-    id: (raw && raw.id) || generateId('p'),
-    name: String((raw && raw.name) || 'ゲスト').trim().slice(0, 12) || 'ゲスト',
-    createdAt: Number((raw && raw.createdAt) || now),
-    updatedAt: Number((raw && raw.updatedAt) || now),
-    avatarFlag: (raw && raw.avatarFlag) || 'jp',
-    settings,
-    stamps: raw && typeof raw.stamps === 'object' ? { ...raw.stamps } : {},
-    weakFlags: raw && typeof raw.weakFlags === 'object' ? deepClone(raw.weakFlags) : {},
-    souvenirs: Array.isArray(raw && raw.souvenirs) ? deepClone(raw.souvenirs) : [],
-    glossaryUnlocked: Array.isArray(raw && raw.glossaryUnlocked)
-      ? Array.from(new Set(raw.glossaryUnlocked))
-      : [],
-    stats: {
-      totalPlays: Number(rawStats.totalPlays || 0),
-      totalCorrect: Number(rawStats.totalCorrect || 0),
-      totalQuestions: Number(rawStats.totalQuestions || 0),
-      endlessBest: Number(rawStats.endlessBest || 0),
-      battleClears: Number(rawStats.battleClears || 0),
-      reverseClears: Number(rawStats.reverseClears || 0),
-      studyStages: rawStats.studyStages && typeof rawStats.studyStages === 'object'
-        ? deepClone(rawStats.studyStages)
-        : {},
-      courseBest: rawStats.courseBest && typeof rawStats.courseBest === 'object'
-        ? deepClone(rawStats.courseBest)
-        : {}
-    }
-  };
-}
-
-/**
- * 状態全体の正規化
- */
-function normalizeState(raw) {
-  if (!raw || typeof raw !== 'object') {
-    return createEmptyState();
-  }
-  const profiles = Array.isArray(raw.profiles)
-    ? raw.profiles.map(normalizeProfile)
-    : [];
-  let activeProfileId = raw.activeProfileId || null;
-  if (activeProfileId && !profiles.some((p) => p.id === activeProfileId)) {
-    activeProfileId = profiles.length > 0 ? profiles[0].id : null;
-  }
-  return {
-    version: 1,
-    activeProfileId,
-    profiles
-  };
-}
-
-/* ==========================================================================
-   IndexedDB / LocalStorage 低レベル永続化
-   ========================================================================== */
-
-function openIndexedDB() {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      resolve(null);
-      return;
-    }
-    try {
-      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = (event) => {
-        const db = event.target.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      };
-      request.onsuccess = (event) => {
-        resolve(event.target.result);
-      };
-      request.onerror = () => {
-        resolve(null);
-      };
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-function readFromIDB(db) {
-  return new Promise((resolve) => {
-    if (!db) {
-      resolve(null);
-      return;
-    }
-    try {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(RECORD_KEY);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-function writeToIDB(db, data) {
-  return new Promise((resolve) => {
-    if (!db) {
-      resolve(false);
-      return;
-    }
-    try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.put(data, RECORD_KEY);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
-  });
-}
-
-function readFromLocalStorage() {
-  try {
-    const raw = window.localStorage.getItem(LS_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeToLocalStorage(data) {
-  try {
-    window.localStorage.setItem(LS_KEY, JSON.stringify(data));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 現在のキャッシュ状態を永続化（LocalStorage即時保存＋IndexedDB非同期保存）
- */
-function persistState() {
-  const snapshot = deepClone(stateCache);
-  writeToLocalStorage(snapshot);
-  if (dbInstance) {
-    writeToIDB(dbInstance, snapshot);
-  }
-}
-
-/* ==========================================================================
-   初期化・プロフィールCRUD API
-   ========================================================================== */
-
-/**
- * ストレージを初期化してメモリキャッシュへ展開する
- * アプリ起動時に必ず1度呼び出すこと
- */
-export async function initStorage() {
-  if (initialized) {
-    return getProfiles();
-  }
-  dbInstance = await openIndexedDB();
-  const idbData = await readFromIDB(dbInstance);
-  const lsData = readFromLocalStorage();
-
-  // 更新日時またはプロフィール数でより新しいデータを採用
-  const chosen = selectNewerState(idbData, lsData);
-  stateCache = normalizeState(chosen);
-  initialized = true;
-
-  // 両ストアを同期
-  persistState();
-  return getProfiles();
-}
-
-function getLatestTimestamp(state) {
-  if (!state || !Array.isArray(state.profiles) || state.profiles.length === 0) {
-    return 0;
-  }
-  return Math.max(...state.profiles.map((p) => Number(p.updatedAt || p.createdAt || 0)));
-}
-
-function selectNewerState(idbData, lsData) {
-  if (idbData && !lsData) return idbData;
-  if (!idbData && lsData) return lsData;
-  if (!idbData && !lsData) return createEmptyState();
-  return getLatestTimestamp(idbData) >= getLatestTimestamp(lsData) ? idbData : lsData;
-}
-
-/**
- * 登録済み全プロフィール一覧を取得（コピーを返却）
- */
-export function getProfiles() {
-  return stateCache.profiles.map((p) => deepClone(p));
-}
-
-/**
- * アクティブなプロフィールIDを取得
- */
-export function getActiveProfileId() {
-  return stateCache.activeProfileId;
-}
-
-/**
- * アクティブなプロフィールを取得（内部参照用）
- */
-function findProfileRef(profileId = stateCache.activeProfileId) {
-  if (!profileId) return null;
-  return stateCache.profiles.find((p) => p.id === profileId) || null;
-}
-
-/**
- * アクティブなプロフィールを取得（コピーを返却）
- */
-export function getActiveProfile() {
-  const ref = findProfileRef();
-  return ref ? deepClone(ref) : null;
-}
-
-/**
- * プロフィールを選択・切替する
- */
-export function setActiveProfile(profileId) {
-  const target = findProfileRef(profileId);
-  if (!target) return null;
-  stateCache.activeProfileId = target.id;
-  target.updatedAt = Date.now();
-  persistState();
-  return deepClone(target);
-}
-
-/**
- * 新規プロフィールを作成し、アクティブにする
- */
-export function createProfile(name, initialRuby = 'hard') {
-  const cleaned = String(name || '').trim().slice(0, 12);
-  if (!cleaned) {
-    throw new Error('ユーザー名を入力してください。');
-  }
-  const now = Date.now();
-  const profile = normalizeProfile({
-    id: generateId('p'),
-    name: cleaned,
-    createdAt: now,
-    updatedAt: now,
-    avatarFlag: 'jp',
-    settings: {
-      ...DEFAULT_SETTINGS,
-      ruby: ['all', 'hard', 'none'].includes(initialRuby) ? initialRuby : 'hard'
-    }
-  });
-  stateCache.profiles.push(profile);
-  stateCache.activeProfileId = profile.id;
-  persistState();
-  return deepClone(profile);
-}
-
-/**
- * プロフィール名を変更
- */
-export function renameProfile(profileId, newName) {
-  const target = findProfileRef(profileId);
-  const cleaned = String(newName || '').trim().slice(0, 12);
-  if (!target || !cleaned) return null;
-  target.name = cleaned;
-  target.updatedAt = Date.now();
-  persistState();
-  return deepClone(target);
-}
-
-/**
- * プロフィールを削除
- */
-export function deleteProfile(profileId) {
-  const index = stateCache.profiles.findIndex((p) => p.id === profileId);
-  if (index === -1) return false;
-  stateCache.profiles.splice(index, 1);
-  if (stateCache.activeProfileId === profileId) {
-    stateCache.activeProfileId = stateCache.profiles.length > 0
-      ? stateCache.profiles[0].id
-      : null;
-  }
-  persistState();
-  return true;
-}
-
-/**
- * 現在のユーザーの個人設定を更新
- * @param {Partial<{ruby: string, gyro: boolean, quality: string, sound: boolean}>} partial
- */
-export function updateSettings(partial) {
-  const target = findProfileRef();
-  if (!target || !partial || typeof partial !== 'object') return null;
-
-  if (partial.ruby && ['all', 'hard', 'none'].includes(partial.ruby)) {
-    target.settings.ruby = partial.ruby;
-  }
-  if (typeof partial.gyro === 'boolean') {
-    target.settings.gyro = partial.gyro;
-  }
-  if (partial.quality && ['high', 'medium', 'low'].includes(partial.quality)) {
-    target.settings.quality = partial.quality;
-  }
-  if (typeof partial.sound === 'boolean') {
-    target.settings.sound = partial.sound;
-  }
-  target.updatedAt = Date.now();
-  persistState();
-  return deepClone(target.settings);
-}
-
-/**
- * プロフィールアイコンに設定できる国旗か判定
- * 初期アイコン（jp）または1つ以上スタンプを獲得済みの国のみ設定可
- */
-export function canSetAvatarFlag(countryCode, profile = null) {
-  const target = profile || findProfileRef();
-  if (!target || !countryCode) return false;
-  if (countryCode === 'jp') return true;
-  return hasAnyStamp(target, countryCode);
-}
-
-/**
- * プロフィールアイコン国旗を更新
- */
-export function setAvatarFlag(countryCode) {
-  const target = findProfileRef();
-  if (!target || !canSetAvatarFlag(countryCode, target)) {
-    return false;
-  }
-  target.avatarFlag = countryCode;
-  target.updatedAt = Date.now();
-  persistState();
-  return true;
-}
-
-/* ==========================================================================
-   ゲーム結果・スタンプ・苦手履歴・お土産・辞典の更新API
-   ========================================================================== */
-
-/**
- * 1問ごとの回答結果を記録
- * @param {object} params
- * @param {string} params.countryCode 正解の国コード
- * @param {string} params.mode 'battle' | 'reverse' | 'study' | 'endless' | 'revenge'
- * @param {boolean} params.isCorrect 正解したか
- * @param {string|null} [params.chosenCode] プレイヤーが選んだ国コード（誤答時のひっかけ相手）
- */
-export function recordQuestionResult({ countryCode, mode, isCorrect, chosenCode = null }) {
-  const target = findProfileRef();
-  if (!target || !countryCode) return null;
-
-  const now = Date.now();
-  target.stats.totalQuestions += 1;
-
-  if (isCorrect) {
-    target.stats.totalCorrect += 1;
-
-    // 3段階スタンプ付与
-    // 学習モード正解＝青スタンプ / 本戦・エンドレス・リベンジ正解＝金スタンプ / 逆トロッコ正解＝星マーク
-    if (!target.stamps[countryCode]) {
-      target.stamps[countryCode] = {
-        blue: false,
-        gold: false,
-        star: false,
-        firstClearedAt: now
-      };
-    }
-    const stamp = target.stamps[countryCode];
-    if (mode === 'study') {
-      stamp.blue = true;
-    } else if (mode === 'reverse') {
-      stamp.star = true;
-    } else if (mode === 'battle' || mode === 'endless' || mode === 'revenge') {
-      stamp.gold = true;
-    }
-
-    // 苦手リストに入っていた場合、正解回数を加算し克服判定
-    if (target.weakFlags[countryCode]) {
-      const wf = target.weakFlags[countryCode];
-      wf.correctCount = Number(wf.correctCount || 0) + 1;
-      wf.wrongCount = Math.max(0, Number(wf.wrongCount || 1) - 1);
-      if (wf.wrongCount === 0) {
-        delete target.weakFlags[countryCode];
+  /* バッジ（実績）定義 */
+  const BADGE_DEFS = [
+    {
+      id: "first_step",
+      name: "はじめの一歩",
+      icon: "🚩",
+      desc: "はじめてクイズにせいかいした！",
+      check: function (s) { return s.stats.totalCorrect >= 1; }
+    },
+    {
+      id: "combo_10",
+      name: "10れんぞく正解",
+      icon: "🔥",
+      desc: "10もん連続でせいかいした！",
+      check: function (s) { return s.stats.bestCombo >= 10; }
+    },
+    {
+      id: "combo_25",
+      name: "無敵の25コンボ",
+      icon: "⚡",
+      desc: "25もん連続でせいかいした！",
+      check: function (s) { return s.stats.bestCombo >= 25; }
+    },
+    {
+      id: "discover_20",
+      name: "20カ国の旅人",
+      icon: "🧳",
+      desc: "20カ国のスタンプをあつめた！",
+      check: function (s, m) { return m.discoveredCount >= 20; }
+    },
+    {
+      id: "discover_50",
+      name: "50カ国の大冒険",
+      icon: "🚢",
+      desc: "50カ国のスタンプをあつめた！",
+      check: function (s, m) { return m.discoveredCount >= 50; }
+    },
+    {
+      id: "discover_100",
+      name: "100カ国マスター",
+      icon: "✈️",
+      desc: "100カ国のスタンプをあつめた！",
+      check: function (s, m) { return m.discoveredCount >= 100; }
+    },
+    {
+      id: "discover_all",
+      name: "全197カ国せいは！",
+      icon: "🌍",
+      desc: "すべての国のスタンプをコンプリート！",
+      check: function (s, m) { return m.discoveredCount >= m.totalCountries; }
+    },
+    {
+      id: "master_30",
+      name: "ゴールド30カ国",
+      icon: "🏅",
+      desc: "30カ国をゴールドマスターにした！",
+      check: function (s, m) { return m.masteredCount >= 30; }
+    },
+    {
+      id: "master_100",
+      name: "ゴールド100カ国",
+      icon: "🏆",
+      desc: "100カ国をゴールドマスターにした！",
+      check: function (s, m) { return m.masteredCount >= 100; }
+    },
+    {
+      id: "perfect_stage",
+      name: "パーフェクト！",
+      icon: "🌟",
+      desc: "ステージを全問せいかいでクリア！",
+      check: function (s) { return s.stats.perfectClears >= 1; }
+    },
+    {
+      id: "similar_hero",
+      name: "激似みわけ名人",
+      icon: "👀",
+      desc: "激似国旗特訓を3かいクリア！",
+      check: function (s) { return s.stats.similarClears >= 3; }
+    },
+    {
+      id: "review_hero",
+      name: "ニガテこくふく王",
+      icon: "💪",
+      desc: "復習モードで20もん以上せいかい！",
+      check: function (s) { return s.stats.reviewCorrect >= 20; }
+    },
+    {
+      id: "streak_3",
+      name: "3日れんぞく学習",
+      icon: "📅",
+      desc: "3日つづけてログイン＆プレイした！",
+      check: function (s) { return s.profile.bestStreak >= 3; }
+    },
+    {
+      id: "streak_7",
+      name: "1しゅうかん皆勤賞",
+      icon: "🎉",
+      desc: "7日つづけてログイン＆プレイした！",
+      check: function (s) { return s.profile.bestStreak >= 7; }
+    },
+    {
+      id: "souvenir_30",
+      name: "おみやげコレクター",
+      icon: "🎁",
+      desc: "30こ以上のおみやげをあつめた！",
+      check: function (s, m) { return m.souvenirCount >= 30; }
+    },
+    {
+      id: "region_asia",
+      name: "アジア博士",
+      icon: "🏯",
+      desc: "アジアのすべての国を発見した！",
+      check: function (s, m) { return m.regionComplete["アジア"] === true; }
+    },
+    {
+      id: "region_europe",
+      name: "ヨーロッパ博士",
+      icon: "🏰",
+      desc: "ヨーロッパのすべての国を発見した！",
+      check: function (s, m) { return m.regionComplete["ヨーロッパ"] === true; }
+    },
+    {
+      id: "region_africa",
+      name: "アフリカ博士",
+      icon: "🦁",
+      desc: "アフリカのすべての国を発見した！",
+      check: function (s, m) { return m.regionComplete["アフリカ"] === true; }
+    },
+    {
+      id: "region_americas",
+      name: "アメリカ大陸博士",
+      icon: "🗽",
+      desc: "北中米と南米のすべての国を発見した！",
+      check: function (s, m) {
+        return m.regionComplete["北中米"] === true && m.regionComplete["南米"] === true;
+      }
+    },
+    {
+      id: "region_oceania_me",
+      name: "中東＆オセアニア博士",
+      icon: "🏝️",
+      desc: "中東とオセアニアのすべての国を発見した！",
+      check: function (s, m) {
+        return m.regionComplete["中東"] === true && m.regionComplete["オセアニア"] === true;
       }
     }
-  } else {
-    // 誤答：苦手国旗とひっかけ相手ペアを記録
-    if (!target.weakFlags[countryCode]) {
-      target.weakFlags[countryCode] = {
-        wrongCount: 0,
-        correctCount: 0,
-        lastWrongAt: now,
-        confusedWith: {}
-      };
+  ];
+
+  /* 日付ユーティリティ（ローカル YYYY-MM-DD） */
+  function getDateKey(dateObj) {
+    const d = dateObj || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function getDayDiff(dateKeyA, dateKeyB) {
+    if (!dateKeyA || !dateKeyB) return 999;
+    const a = new Date(dateKeyA + "T00:00:00");
+    const b = new Date(dateKeyB + "T00:00:00");
+    return Math.round((b.getTime() - a.getTime()) / DAY_MS);
+  }
+
+  /* 必要XP計算（レベルが上がるほど緩やかに増加） */
+  function getXpForLevel(level) {
+    if (level <= 1) return 0;
+    /* 累計XP = 40 * (L-1)^2 + 60 * (L-1) */
+    const n = level - 1;
+    return 40 * n * n + 60 * n;
+  }
+
+  function calcLevelInfo(totalXp) {
+    let level = 1;
+    while (totalXp >= getXpForLevel(level + 1) && level < 99) {
+      level++;
     }
-    const wf = target.weakFlags[countryCode];
-    wf.wrongCount = Number(wf.wrongCount || 0) + 1;
-    wf.lastWrongAt = now;
-    if (chosenCode && chosenCode !== countryCode) {
-      wf.confusedWith[chosenCode] = Number(wf.confusedWith[chosenCode] || 0) + 1;
+    const currentFloor = getXpForLevel(level);
+    const nextFloor = getXpForLevel(level + 1);
+    const inLevelXp = totalXp - currentFloor;
+    const needXp = Math.max(1, nextFloor - currentFloor);
+    const percent = Math.min(100, Math.round((inLevelXp / needXp) * 100));
+
+    let rank = RANKS[0];
+    for (let i = 0; i < RANKS.length; i++) {
+      if (level >= RANKS[i].minLevel) rank = RANKS[i];
     }
-  }
 
-  target.updatedAt = now;
-  persistState();
-  return deepClone(target);
-}
-
-/**
- * 1セッション（1プレイ）終了時の戦績・お土産を記録
- * @param {object} params
- * @param {string} params.mode 'battle' | 'reverse' | 'study' | 'endless' | 'revenge'
- * @param {string} [params.course] コースID
- * @param {string} [params.difficulty] 'easy' | 'normal' | 'hard'
- * @param {number} params.score 正解数
- * @param {number} params.total 出題数
- * @param {boolean} params.cleared クリアしたか
- * @param {string|number|null} [params.stageId] 学習ステージID
- * @param {object|null} [params.souvenir] 獲得したご当地お土産 { id, name, countryCode, countryName, description }
- */
-export function recordSessionComplete({
-  mode,
-  course = 'mix',
-  difficulty = 'normal',
-  score = 0,
-  total = 10,
-  cleared = false,
-  stageId = null,
-  souvenir = null
-}) {
-  const target = findProfileRef();
-  if (!target) return null;
-
-  const now = Date.now();
-  target.stats.totalPlays += 1;
-
-  if (mode === 'endless') {
-    if (score > target.stats.endlessBest) {
-      target.stats.endlessBest = score;
-    }
-  }
-
-  if (mode === 'battle' && cleared) {
-    target.stats.battleClears += 1;
-  }
-
-  if (mode === 'reverse' && cleared) {
-    target.stats.reverseClears += 1;
-  }
-
-  if (mode === 'study' && stageId !== null) {
-    const key = String(stageId);
-    const prev = target.stats.studyStages[key] || {
-      bestScore: 0,
-      total,
-      cleared: false,
-      playedCount: 0
-    };
-    target.stats.studyStages[key] = {
-      bestScore: Math.max(prev.bestScore, score),
-      total,
-      cleared: prev.cleared || score === total,
-      playedCount: prev.playedCount + 1
-    };
-  }
-
-  if (mode === 'battle' || mode === 'reverse') {
-    const courseKey = `${mode}_${course}_${difficulty}`;
-    const prev = target.stats.courseBest[courseKey] || {
-      bestScore: 0,
-      clearedCount: 0
-    };
-    target.stats.courseBest[courseKey] = {
-      bestScore: Math.max(prev.bestScore, score),
-      clearedCount: prev.clearedCount + (cleared ? 1 : 0)
-    };
-  }
-
-  let souvenirAdded = false;
-  if (souvenir && souvenir.id) {
-    const exists = target.souvenirs.some((s) => s.id === souvenir.id);
-    if (!exists) {
-      target.souvenirs.push({
-        id: souvenir.id,
-        name: souvenir.name,
-        countryCode: souvenir.countryCode,
-        countryName: souvenir.countryName,
-        description: souvenir.description || '',
-        obtainedAt: now
-      });
-      souvenirAdded = true;
-    }
-  }
-
-  target.updatedAt = now;
-  persistState();
-  return {
-    profile: deepClone(target),
-    souvenirAdded
-  };
-}
-
-/**
- * 地理ことば辞典の用語を解放（登録）する
- */
-export function unlockGlossaryTerm(termKey) {
-  const target = findProfileRef();
-  if (!target || !termKey) return false;
-  if (!target.glossaryUnlocked.includes(termKey)) {
-    target.glossaryUnlocked.push(termKey);
-    target.updatedAt = Date.now();
-    persistState();
-    return true;
-  }
-  return false;
-}
-
-/* ==========================================================================
-   集計・分析・ファミリーランキングヘルパー
-   ========================================================================== */
-
-/**
- * 指定国にいずれかのスタンプがあるか
- */
-export function hasAnyStamp(profile, countryCode) {
-  if (!profile || !profile.stamps || !profile.stamps[countryCode]) {
-    return false;
-  }
-  const s = profile.stamps[countryCode];
-  return Boolean(s.blue || s.gold || s.star);
-}
-
-/**
- * ユーザーの制覇状況サマリーを取得
- */
-export function getUserSummary(profile = null, totalCountries = 197) {
-  const target = profile || findProfileRef();
-  if (!target) {
     return {
-      collectedCount: 0,
-      blueCount: 0,
-      goldCount: 0,
-      starCount: 0,
-      completionRate: 0,
-      weakCount: 0,
-      souvenirCount: 0,
-      glossaryCount: 0,
-      endlessBest: 0
+      level: level,
+      totalXp: totalXp,
+      inLevelXp: inLevelXp,
+      needXp: needXp,
+      percent: percent,
+      rankTitle: rank.title,
+      rankIcon: rank.icon
     };
   }
 
-  let collectedCount = 0;
-  let blueCount = 0;
-  let goldCount = 0;
-  let starCount = 0;
-
-  for (const stamp of Object.values(target.stamps || {})) {
-    if (!stamp) continue;
-    if (stamp.blue) blueCount += 1;
-    if (stamp.gold) goldCount += 1;
-    if (stamp.star) starCount += 1;
-    if (stamp.blue || stamp.gold || stamp.star) collectedCount += 1;
-  }
-
-  const weakCount = Object.values(target.weakFlags || {})
-    .filter((w) => w && Number(w.wrongCount || 0) > 0).length;
-
-  const denom = Math.max(1, totalCountries);
-  const completionRate = Math.round((collectedCount / denom) * 1000) / 10;
-
-  return {
-    collectedCount,
-    blueCount,
-    goldCount,
-    starCount,
-    completionRate,
-    weakCount,
-    souvenirCount: (target.souvenirs || []).length,
-    glossaryCount: (target.glossaryUnlocked || []).length,
-    endlessBest: Number((target.stats && target.stats.endlessBest) || 0)
-  };
-}
-
-/**
- * 地域別の図鑑制覇率を算出
- * @param {Array<{code: string, region: string}>} countries 全197カ国リスト
- * @param {object|null} [profile]
- */
-export function getRegionProgress(countries, profile = null) {
-  const target = profile || findProfileRef();
-  const regionLabels = {
-    asia: 'アジア',
-    europe: 'ヨーロッパ',
-    africa: 'アフリカ',
-    north_america: '北中米・カリブ',
-    south_america: '南アメリカ',
-    oceania: 'オセアニア'
-  };
-
-  const buckets = {};
-  for (const key of Object.keys(regionLabels)) {
-    buckets[key] = {
-      region: key,
-      label: regionLabels[key],
-      total: 0,
-      collected: 0,
-      gold: 0,
-      rate: 0
-    };
-  }
-
-  for (const c of countries || []) {
-    const b = buckets[c.region];
-    if (!b) continue;
-    b.total += 1;
-    if (target && hasAnyStamp(target, c.code)) {
-      b.collected += 1;
-    }
-    if (target && target.stamps && target.stamps[c.code] && target.stamps[c.code].gold) {
-      b.gold += 1;
-    }
-  }
-
-  return Object.values(buckets).map((b) => ({
-    ...b,
-    rate: b.total > 0 ? Math.round((b.collected / b.total) * 100) : 0
-  }));
-}
-
-/**
- * 苦手国旗リストを優先度順で取得（最も間違えたひっかけ相手ペア付き）
- */
-export function getWeakFlagList(profile = null) {
-  const target = profile || findProfileRef();
-  if (!target || !target.weakFlags) return [];
-
-  return Object.entries(target.weakFlags)
-    .filter(([, info]) => info && Number(info.wrongCount || 0) > 0)
-    .map(([code, info]) => {
-      let topConfusedCode = null;
-      let maxConfused = 0;
-      for (const [otherCode, count] of Object.entries(info.confusedWith || {})) {
-        if (count > maxConfused) {
-          maxConfused = count;
-          topConfusedCode = otherCode;
+  /* デイリーミッション生成 */
+  function createDailyMissions(dateKey) {
+    return {
+      date: dateKey,
+      items: [
+        {
+          id: "daily_correct_10",
+          title: "クイズに10もんせいかいしよう",
+          icon: "🎯",
+          type: "correct",
+          target: 10,
+          progress: 0,
+          rewardXp: 80,
+          rewardMiles: 50,
+          claimed: false
+        },
+        {
+          id: "daily_stage_1",
+          title: "ステージか特訓を1かいクリアしよう",
+          icon: "✈️",
+          type: "clear",
+          target: 1,
+          progress: 0,
+          rewardXp: 100,
+          rewardMiles: 60,
+          claimed: false
+        },
+        {
+          id: "daily_review_or_discover",
+          title: "復習または新しい国を3カ国まなぼう",
+          icon: "📖",
+          type: "study",
+          target: 3,
+          progress: 0,
+          rewardXp: 90,
+          rewardMiles: 70,
+          claimed: false
         }
+      ]
+    };
+  }
+
+  /* 初期セーブデータ生成 */
+  function createDefaultState() {
+    const today = getDateKey();
+    return {
+      version: SAVE_VERSION,
+      profile: {
+        name: "たんけんか",
+        avatar: "🧭",
+        xp: 0,
+        miles: 100,
+        streak: 1,
+        bestStreak: 1,
+        lastActiveDate: today,
+        createdAt: Date.now()
+      },
+      settings: {
+        soundEnabled: true,
+        voiceEnabled: false,
+        furiganaMode: true,
+        unlockAllStages: false,
+        preferSimilar: true,
+        quizTimerSec: 0
+      },
+      /* code -> { seen, correct, wrong, streak, mastery(0-3), srsBox(0-5), nextReviewAt, lastAnsweredAt, souvenirUnlocked } */
+      countries: {},
+      /* stageId -> { unlocked, cleared, bestScore, totalQuestions, stars(0-3), bestTimeSec, playCount } */
+      stages: {
+        "1": {
+          unlocked: true,
+          cleared: false,
+          bestScore: 0,
+          totalQuestions: 10,
+          stars: 0,
+          bestTimeSec: null,
+          playCount: 0
+        }
+      },
+      badges: {},
+      daily: createDailyMissions(today),
+      stats: {
+        totalAnswered: 0,
+        totalCorrect: 0,
+        currentCombo: 0,
+        bestCombo: 0,
+        perfectClears: 0,
+        similarClears: 0,
+        reviewCorrect: 0,
+        totalPlaySessions: 0
       }
-      return {
-        countryCode: code,
-        wrongCount: Number(info.wrongCount || 0),
-        lastWrongAt: Number(info.lastWrongAt || 0),
-        topConfusedCode,
-        confusedWith: { ...(info.confusedWith || {}) }
+    };
+  }
+
+  let state = null;
+
+  /* ロード＆マイグレーション */
+  function loadState() {
+    const fallback = createDefaultState();
+    try {
+      const raw = global.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        state = fallback;
+        saveState();
+        return state;
+      }
+      const parsed = JSON.parse(raw);
+      state = {
+        version: SAVE_VERSION,
+        profile: Object.assign({}, fallback.profile, parsed.profile || {}),
+        settings: Object.assign({}, fallback.settings, parsed.settings || {}),
+        countries: parsed.countries && typeof parsed.countries === "object" ? parsed.countries : {},
+        stages: Object.assign({}, fallback.stages, parsed.stages || {}),
+        badges: parsed.badges && typeof parsed.badges === "object" ? parsed.badges : {},
+        daily: parsed.daily && parsed.daily.date ? parsed.daily : fallback.daily,
+        stats: Object.assign({}, fallback.stats, parsed.stats || {})
       };
-    })
-    .sort((a, b) => {
-      if (b.wrongCount !== a.wrongCount) return b.wrongCount - a.wrongCount;
-      return b.lastWrongAt - a.lastWrongAt;
+    } catch (e) {
+      console.warn("Save data corrupted, resetting to default.", e);
+      state = fallback;
+    }
+
+    ensureTodayState();
+    saveState();
+    return state;
+  }
+
+  function saveState() {
+    if (!state) return;
+    try {
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      console.warn("Failed to persist save data:", e);
+    }
+  }
+
+  /* 日付変更チェック（ストリーク更新＆デイリーミッション更新） */
+  function ensureTodayState() {
+    if (!state) return;
+    const today = getDateKey();
+    const last = state.profile.lastActiveDate;
+
+    if (last !== today) {
+      const diff = getDayDiff(last, today);
+      if (diff === 1) {
+        state.profile.streak = (state.profile.streak || 0) + 1;
+      } else if (diff > 1) {
+        state.profile.streak = 1;
+      }
+      if (state.profile.streak > (state.profile.bestStreak || 0)) {
+        state.profile.bestStreak = state.profile.streak;
+      }
+      state.profile.lastActiveDate = today;
+    }
+
+    if (!state.daily || state.daily.date !== today) {
+      state.daily = createDailyMissions(today);
+    }
+  }
+
+  /* 1カ国レコードの取得（なければ初期化） */
+  function getCountryRecord(code) {
+    if (!state.countries[code]) {
+      state.countries[code] = {
+        seen: 0,
+        correct: 0,
+        wrong: 0,
+        streak: 0,
+        mastery: 0,
+        srsBox: 0,
+        nextReviewAt: 0,
+        lastAnsweredAt: 0,
+        souvenirUnlocked: false
+      };
+    }
+    return state.countries[code];
+  }
+
+  /* 全体メトリクス集計（バッジ判定やダッシュボード用） */
+  function getSummaryMetrics() {
+    const all = global.CountryData ? global.CountryData.getAll() : [];
+    const totalCountries = all.length || 197;
+    let discoveredCount = 0;
+    let learnedCount = 0;
+    let masteredCount = 0;
+    let souvenirCount = 0;
+    let dueReviewCount = 0;
+    let weakCount = 0;
+
+    const regionTotals = {};
+    const regionDiscovered = {};
+    const now = Date.now();
+
+    all.forEach(function (c) {
+      regionTotals[c.region] = (regionTotals[c.region] || 0) + 1;
+      const rec = state.countries[c.code];
+      if (!rec) return;
+
+      if (rec.mastery >= 1) {
+        discoveredCount++;
+        regionDiscovered[c.region] = (regionDiscovered[c.region] || 0) + 1;
+      }
+      if (rec.mastery >= 2) learnedCount++;
+      if (rec.mastery >= 3) masteredCount++;
+      if (rec.souvenirUnlocked) souvenirCount++;
+
+      if (rec.seen > 0 && rec.nextReviewAt > 0 && rec.nextReviewAt <= now) {
+        dueReviewCount++;
+      }
+      if (rec.wrong > 0 && (rec.streak === 0 || rec.wrong >= rec.correct)) {
+        weakCount++;
+      }
     });
-}
 
-/**
- * 同一端末内のファミリーランキングを生成
- * @param {number} [totalCountries=197]
- */
-export function getFamilyRanking(totalCountries = 197) {
-  const rows = stateCache.profiles.map((profile) => {
-    const summary = getUserSummary(profile, totalCountries);
+    const regionComplete = {};
+    Object.keys(regionTotals).forEach(function (reg) {
+      regionComplete[reg] =
+        regionTotals[reg] > 0 && (regionDiscovered[reg] || 0) >= regionTotals[reg];
+    });
+
+    const clearedStages = Object.keys(state.stages).filter(function (id) {
+      return state.stages[id] && state.stages[id].cleared;
+    }).length;
+
+    const totalStars = Object.keys(state.stages).reduce(function (sum, id) {
+      return sum + ((state.stages[id] && state.stages[id].stars) || 0);
+    }, 0);
+
+    const accuracy =
+      state.stats.totalAnswered > 0
+        ? Math.round((state.stats.totalCorrect / state.stats.totalAnswered) * 100)
+        : 0;
+
     return {
-      id: profile.id,
-      name: profile.name,
-      avatarFlag: profile.avatarFlag,
-      endlessBest: summary.endlessBest,
-      collectedCount: summary.collectedCount,
-      completionRate: summary.completionRate,
-      goldCount: summary.goldCount,
-      starCount: summary.starCount,
-      souvenirCount: summary.souvenirCount,
-      battleClears: Number(profile.stats.battleClears || 0)
+      totalCountries: totalCountries,
+      discoveredCount: discoveredCount,
+      learnedCount: learnedCount,
+      masteredCount: masteredCount,
+      souvenirCount: souvenirCount,
+      dueReviewCount: dueReviewCount,
+      weakCount: weakCount,
+      clearedStages: clearedStages,
+      totalStars: totalStars,
+      accuracy: accuracy,
+      regionTotals: regionTotals,
+      regionDiscovered: regionDiscovered,
+      regionComplete: regionComplete,
+      levelInfo: calcLevelInfo(state.profile.xp)
     };
-  });
+  }
 
-  // エンドレス記録 → 図鑑制覇数 → 金スタンプ数の順でランク付け
-  rows.sort((a, b) => {
-    if (b.endlessBest !== a.endlessBest) return b.endlessBest - a.endlessBest;
-    if (b.collectedCount !== a.collectedCount) return b.collectedCount - a.collectedCount;
-    return b.goldCount - a.goldCount;
-  });
+  /* バッジ解放チェック（新規解放されたバッジ配列を返す） */
+  function evaluateBadges() {
+    const metrics = getSummaryMetrics();
+    const newlyUnlocked = [];
 
-  return rows.map((row, idx) => ({
-    rank: idx + 1,
-    ...row
-  }));
-}
+    BADGE_DEFS.forEach(function (def) {
+      if (state.badges[def.id]) return;
+      try {
+        if (def.check(state, metrics)) {
+          state.badges[def.id] = {
+            unlockedAt: Date.now()
+          };
+          newlyUnlocked.push(def);
+        }
+      } catch (e) {
+        /* 安全にスキップ */
+      }
+    });
+
+    return newlyUnlocked;
+  }
+
+  /* デイリーミッション進捗加算 */
+  function incrementDailyMission(type, amount) {
+    ensureTodayState();
+    const inc = amount || 1;
+    state.daily.items.forEach(function (item) {
+      if (item.type === type && item.progress < item.target) {
+        item.progress = Math.min(item.target, item.progress + inc);
+      }
+    });
+  }
+
+  /**
+   * 1問回答した結果を記録（SRS・習熟度・XP・おみやげ・コンボ更新）
+   * options: { mode: "stage"|"review"|"similar"|"endless"|"capital", hintUsed: boolean }
+   */
+  function recordAnswer(code, isCorrect, options) {
+    ensureTodayState();
+    const opts = options || {};
+    const rec = getCountryRecord(code);
+    const now = Date.now();
+    const prevLevel = calcLevelInfo(state.profile.xp).level;
+    const wasNewDiscovery = rec.mastery === 0;
+    const wasSouvenirLocked = !rec.souvenirUnlocked;
+
+    rec.seen += 1;
+    rec.lastAnsweredAt = now;
+    state.stats.totalAnswered += 1;
+
+    let gainedXp = 0;
+    let gainedMiles = 0;
+
+    if (isCorrect) {
+      rec.correct += 1;
+      rec.streak += 1;
+      state.stats.totalCorrect += 1;
+      state.stats.currentCombo += 1;
+      if (state.stats.currentCombo > state.stats.bestCombo) {
+        state.stats.bestCombo = state.stats.currentCombo;
+      }
+
+      /* SRSボックス昇格 */
+      const nextBox = Math.min(SRS_INTERVAL_DAYS.length - 1, (rec.srsBox || 0) + 1);
+      rec.srsBox = nextBox;
+      rec.nextReviewAt = now + SRS_INTERVAL_DAYS[nextBox] * DAY_MS;
+
+      /* 習熟度（0→1:初回正解, 1→2:2回以上かつ連続2, 2→3:3回以上かつSRSボックス3以上） */
+      if (rec.mastery < 1) rec.mastery = 1;
+      if (rec.correct >= 2 && rec.streak >= 2 && rec.mastery < 2) rec.mastery = 2;
+      if (rec.correct >= 3 && rec.srsBox >= 3 && rec.mastery < 3) rec.mastery = 3;
+
+      /* おみやげ解放（正解1回でその国のおみやげをゲット！） */
+      if (!rec.souvenirUnlocked) {
+        rec.souvenirUnlocked = true;
+      }
+
+      /* XP＆マイル計算（ヒントなし＆コンボボーナス） */
+      const baseXp = opts.hintUsed ? 8 : 15;
+      const comboBonus = Math.min(15, Math.floor(state.stats.currentCombo / 3) * 3);
+      const discoveryBonus = wasNewDiscovery ? 10 : 0;
+      gainedXp = baseXp + comboBonus + discoveryBonus;
+      gainedMiles = opts.hintUsed ? 5 : 10;
+
+      state.profile.xp += gainedXp;
+      state.profile.miles += gainedMiles;
+
+      if (opts.mode === "review") {
+        state.stats.reviewCorrect += 1;
+        incrementDailyMission("study", 1);
+      } else if (wasNewDiscovery) {
+        incrementDailyMission("study", 1);
+      }
+      incrementDailyMission("correct", 1);
+    } else {
+      rec.wrong += 1;
+      rec.streak = 0;
+      state.stats.currentCombo = 0;
+
+      /* 間違えたらSRSボックスを1段階戻し、すぐ復習対象へ */
+      rec.srsBox = Math.max(0, (rec.srsBox || 1) - 1);
+      rec.nextReviewAt = now + 4 * 60 * 60 * 1000; /* 4時間後（ニガテ特訓には即反映） */
+
+      /* 参加賞のちょこっとXP */
+      gainedXp = 2;
+      state.profile.xp += gainedXp;
+    }
+
+    const newLevelInfo = calcLevelInfo(state.profile.xp);
+    const leveledUp = newLevelInfo.level > prevLevel;
+    const newBadges = evaluateBadges();
+
+    saveState();
+
+    return {
+      code: code,
+      isCorrect: isCorrect,
+      gainedXp: gainedXp,
+      gainedMiles: gainedMiles,
+      wasNewDiscovery: isCorrect && wasNewDiscovery,
+      souvenirNewlyUnlocked: isCorrect && wasSouvenirLocked && rec.souvenirUnlocked,
+      mastery: rec.mastery,
+      currentCombo: state.stats.currentCombo,
+      leveledUp: leveledUp,
+      levelInfo: newLevelInfo,
+      newBadges: newBadges
+    };
+  }
+
+  /**
+   * ステージまたは特訓セッション完了を記録
+   */
+  function recordSessionResult(params) {
+    ensureTodayState();
+    const mode = params.mode || "stage";
+    const stageId = params.stageId ? String(params.stageId) : null;
+    const correctCount = params.correctCount || 0;
+    const totalCount = Math.max(1, params.totalCount || 10);
+    const timeSec = Math.max(0, Math.round(params.timeSec || 0));
+    const ratio = correctCount / totalCount;
+
+    const prevLevel = calcLevelInfo(state.profile.xp).level;
+    state.stats.totalPlaySessions += 1;
+
+    let stars = 0;
+    if (ratio >= 1) stars = 3;
+    else if (ratio >= 0.8) stars = 2;
+    else if (ratio >= 0.6) stars = 1;
+
+    const cleared = ratio >= 0.6;
+    let nextStageUnlocked = null;
+    let bonusXp = 0;
+    let bonusMiles = 0;
+
+    if (cleared) {
+      incrementDailyMission("clear", 1);
+      bonusXp = stars * 25;
+      bonusMiles = stars * 20;
+      if (ratio >= 1) {
+        state.stats.perfectClears += 1;
+        bonusXp += 30;
+      }
+      if (mode === "similar") {
+        state.stats.similarClears += 1;
+      }
+    }
+
+    if (mode === "stage" && stageId) {
+      const st = state.stages[stageId] || {
+        unlocked: true,
+        cleared: false,
+        bestScore: 0,
+        totalQuestions: totalCount,
+        stars: 0,
+        bestTimeSec: null,
+        playCount: 0
+      };
+      st.unlocked = true;
+      st.playCount += 1;
+      st.totalQuestions = totalCount;
+      if (correctCount > st.bestScore) st.bestScore = correctCount;
+      if (stars > st.stars) st.stars = stars;
+      if (cleared) {
+        st.cleared = true;
+        if (st.bestTimeSec === null || timeSec < st.bestTimeSec) {
+          st.bestTimeSec = timeSec;
+        }
+        /* 次ステージを解放（最大20） */
+        const nextId = Number(stageId) + 1;
+        const maxStages = global.STAGES ? global.STAGES.length : 20;
+        if (nextId <= maxStages) {
+          const nextKey = String(nextId);
+          if (!state.stages[nextKey] || !state.stages[nextKey].unlocked) {
+            state.stages[nextKey] = Object.assign(
+              {
+                unlocked: true,
+                cleared: false,
+                bestScore: 0,
+                totalQuestions: 10,
+                stars: 0,
+                bestTimeSec: null,
+                playCount: 0
+              },
+              state.stages[nextKey] || {},
+              { unlocked: true }
+            );
+            nextStageUnlocked = nextId;
+          }
+        }
+      }
+      state.stages[stageId] = st;
+    }
+
+    state.profile.xp += bonusXp;
+    state.profile.miles += bonusMiles;
+
+    const newLevelInfo = calcLevelInfo(state.profile.xp);
+    const leveledUp = newLevelInfo.level > prevLevel;
+    const newBadges = evaluateBadges();
+
+    saveState();
+
+    return {
+      cleared: cleared,
+      stars: stars,
+      bonusXp: bonusXp,
+      bonusMiles: bonusMiles,
+      nextStageUnlocked: nextStageUnlocked,
+      leveledUp: leveledUp,
+      levelInfo: newLevelInfo,
+      newBadges: newBadges
+    };
+  }
+
+  /* ステージの解放・進捗ステータス取得 */
+  function getStageStatus(stageId) {
+    const key = String(stageId);
+    const saved = state.stages[key] || {
+      unlocked: Number(stageId) === 1,
+      cleared: false,
+      bestScore: 0,
+      totalQuestions: 10,
+      stars: 0,
+      bestTimeSec: null,
+      playCount: 0
+    };
+
+    const countries = global.CountryData ? global.CountryData.getByStage(stageId) : [];
+    let discovered = 0;
+    let mastered = 0;
+    countries.forEach(function (c) {
+      const rec = state.countries[c.code];
+      if (!rec) return;
+      if (rec.mastery >= 1) discovered++;
+      if (rec.mastery >= 3) mastered++;
+    });
+
+    return {
+      stageId: Number(stageId),
+      unlocked: Boolean(saved.unlocked || state.settings.unlockAllStages),
+      cleared: Boolean(saved.cleared),
+      bestScore: saved.bestScore || 0,
+      totalQuestions: countries.length || saved.totalQuestions || 10,
+      stars: saved.stars || 0,
+      bestTimeSec: saved.bestTimeSec,
+      playCount: saved.playCount || 0,
+      discoveredCount: discovered,
+      masteredCount: mastered
+    };
+  }
+
+  /* 間隔反復（SRS）で復習すべき国を優先順で取得 */
+  function getDueReviewCountries(limit) {
+    const all = global.CountryData ? global.CountryData.getAll() : [];
+    const now = Date.now();
+    const candidates = [];
+
+    all.forEach(function (c) {
+      const rec = state.countries[c.code];
+      if (!rec || rec.seen === 0) return;
+      const isDue = rec.nextReviewAt <= now;
+      const isWeak = rec.wrong > 0 && (rec.streak === 0 || rec.wrong >= rec.correct);
+      if (isDue || isWeak) {
+        /* 優先度スコア：間違いが多い・連続正解0・期限超過ほど高い */
+        const overdueDays = Math.max(0, (now - rec.nextReviewAt) / DAY_MS);
+        const priority =
+          (isWeak ? 50 : 0) +
+          rec.wrong * 12 -
+          rec.streak * 6 +
+          Math.min(30, overdueDays * 4);
+        candidates.push({ country: c, priority: priority });
+      }
+    });
+
+    candidates.sort(function (a, b) {
+      return b.priority - a.priority;
+    });
+
+    const max = limit || 10;
+    return candidates.slice(0, max).map(function (item) {
+      return item.country;
+    });
+  }
+
+  /* ニガテな国だけを取得（誤答歴あり） */
+  function getWeakCountries(limit) {
+    const all = global.CountryData ? global.CountryData.getAll() : [];
+    const list = all
+      .filter(function (c) {
+        const rec = state.countries[c.code];
+        return rec && rec.wrong > 0 && rec.mastery < 3;
+      })
+      .sort(function (a, b) {
+        const ra = state.countries[a.code];
+        const rb = state.countries[b.code];
+        const scoreA = ra.wrong * 2 - ra.streak;
+        const scoreB = rb.wrong * 2 - rb.streak;
+        return scoreB - scoreA;
+      });
+    return limit ? list.slice(0, limit) : list;
+  }
+
+  /* デイリーミッション報酬受け取り */
+  function claimDailyMission(missionId) {
+    ensureTodayState();
+    const item = state.daily.items.find(function (m) {
+      return m.id === missionId;
+    });
+    if (!item || item.claimed || item.progress < item.target) {
+      return { ok: false };
+    }
+    const prevLevel = calcLevelInfo(state.profile.xp).level;
+    item.claimed = true;
+    state.profile.xp += item.rewardXp;
+    state.profile.miles += item.rewardMiles;
+    const newLevelInfo = calcLevelInfo(state.profile.xp);
+    const newBadges = evaluateBadges();
+    saveState();
+    return {
+      ok: true,
+      rewardXp: item.rewardXp,
+      rewardMiles: item.rewardMiles,
+      leveledUp: newLevelInfo.level > prevLevel,
+      levelInfo: newLevelInfo,
+      newBadges: newBadges
+    };
+  }
+
+  /* バッジ一覧（解放状況付き） */
+  function getBadgesList() {
+    return BADGE_DEFS.map(function (def) {
+      const unlocked = state.badges[def.id];
+      return {
+        id: def.id,
+        name: def.name,
+        icon: def.icon,
+        desc: def.desc,
+        unlocked: Boolean(unlocked),
+        unlockedAt: unlocked ? unlocked.unlockedAt : null
+      };
+    });
+  }
+
+  /* プロフィール＆設定更新 */
+  function updateProfile(patch) {
+    if (!patch || typeof patch !== "object") return;
+    if (typeof patch.name === "string" && patch.name.trim()) {
+      state.profile.name = patch.name.trim().slice(0, 12);
+    }
+    if (typeof patch.avatar === "string" && patch.avatar.trim()) {
+      state.profile.avatar = patch.avatar.trim();
+    }
+    saveState();
+  }
+
+  function updateSettings(patch) {
+    if (!patch || typeof patch !== "object") return;
+    Object.assign(state.settings, patch);
+    saveState();
+  }
+
+  /* バックアップ書き出し・読み込み・初期化 */
+  function exportSaveJson() {
+    return JSON.stringify(state, null, 2);
+  }
+
+  function importSaveJson(jsonText) {
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (!parsed || !parsed.profile || !parsed.countries) {
+        return { ok: false, error: "セーブデータの形式が正しくありません。" };
+      }
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      loadState();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: "JSONの読み込みに失敗しました。" };
+    }
+  }
+
+  function resetAllData() {
+    state = createDefaultState();
+    saveState();
+    return state;
+  }
+
+  /* 初期化実行 */
+  loadState();
+
+  global.Storage = {
+    getState: function () {
+      ensureTodayState();
+      return state;
+    },
+    getProfile: function () {
+      ensureTodayState();
+      return state.profile;
+    },
+    getSettings: function () {
+      return state.settings;
+    },
+    getDailyMissions: function () {
+      ensureTodayState();
+      return state.daily;
+    },
+    getCountryProgress: function (code) {
+      const rec = state.countries[code];
+      if (!rec) {
+        return {
+          seen: 0,
+          correct: 0,
+          wrong: 0,
+          streak: 0,
+          mastery: 0,
+          srsBox: 0,
+          nextReviewAt: 0,
+          lastAnsweredAt: 0,
+          souvenirUnlocked: false
+        };
+      }
+      return Object.assign({}, rec);
+    },
+    getStageStatus: getStageStatus,
+    getSummaryMetrics: getSummaryMetrics,
+    getDueReviewCountries: getDueReviewCountries,
+    getWeakCountries: getWeakCountries,
+    getBadgesList: getBadgesList,
+    recordAnswer: recordAnswer,
+    recordSessionResult: recordSessionResult,
+    claimDailyMission: claimDailyMission,
+    updateProfile: updateProfile,
+    updateSettings: updateSettings,
+    exportSaveJson: exportSaveJson,
+    importSaveJson: importSaveJson,
+    resetAllData: resetAllData,
+    calcLevelInfo: calcLevelInfo
+  };
+})(window);
