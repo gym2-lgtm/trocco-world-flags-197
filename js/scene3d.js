@@ -1,1633 +1,1029 @@
-/**
- * js/scene3d.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * Three.js 3Dトロッコ空間・GLTF/GLB外部モデル対応・Poly Haven PBRリアル情景版
- */
+/* ==========================================================================
+   js/scene3d.js
+   トロッコアドベンチャー：ワールドフラッグ197
+   Three.js リアル3D空間エンジン
+   - PBRマテリアル（岩壁・石畳・木製枕木・錆びた鉄レール・布の織り目）
+   - 画質3段階切替（high / medium / low）
+   - 2問ごとの5エリア変化（鉱山洞窟→渓谷→古代遺跡→火山地帯→星空の空中レール）
+   - 風になびく3D国旗アニメーション＆専用スポットライト
+   - ポイント切替火花パーティクル・カメラロール・仮設迂回レール・落下無重力演出
+   ========================================================================== */
 
-const QUALITY_PRESETS = {
-  high: {
-    maxPixelRatio: 2,
-    antialias: true,
-    shadows: true,
-    sceneryCount: 46,
-    particleCount: 90,
-    fogNear: 48,
-    fogFar: 170,
-    texRepeat: 42
-  },
-  medium: {
-    maxPixelRatio: 1.5,
-    antialias: true,
-    shadows: false,
-    sceneryCount: 30,
-    particleCount: 55,
-    fogNear: 42,
-    fogFar: 155,
-    texRepeat: 32
-  },
-  low: {
-    maxPixelRatio: 1,
-    antialias: false,
-    shadows: false,
-    sceneryCount: 16,
-    particleCount: 24,
-    fogNear: 34,
-    fogFar: 135,
-    texRepeat: 22
+(function (global) {
+  "use strict";
+
+  const AREA_CONFIGS = {
+    1: {
+      id: 1,
+      name: "鉱山洞窟",
+      skyColor: 0x101622,
+      fogColor: 0x141b29,
+      fogDensity: 0.024,
+      ambientColor: 0x4b5c78,
+      ambientIntensity: 0.85,
+      dirColor: 0xffc478,
+      dirIntensity: 1.15,
+      accentColor: 0xff9800,
+      groundColor: 0x2c2520,
+      hasRoof: true,
+      hasLava: false,
+      hasStars: false
+    },
+    2: {
+      id: 2,
+      name: "渓谷",
+      skyColor: 0x4fa3e3,
+      fogColor: 0x9fd0f5,
+      fogDensity: 0.013,
+      ambientColor: 0x9ec5e8,
+      ambientIntensity: 1.05,
+      dirColor: 0xfff3d6,
+      dirIntensity: 1.55,
+      accentColor: 0xffb74d,
+      groundColor: 0x8d4e32,
+      hasRoof: false,
+      hasLava: false,
+      hasStars: false
+    },
+    3: {
+      id: 3,
+      name: "古代遺跡",
+      skyColor: 0x1e3836,
+      fogColor: 0x2b4f4b,
+      fogDensity: 0.018,
+      ambientColor: 0x6ea399,
+      ambientIntensity: 0.95,
+      dirColor: 0xdff7e8,
+      dirIntensity: 1.3,
+      accentColor: 0x4dd0e1,
+      groundColor: 0x49544d,
+      hasRoof: false,
+      hasLava: false,
+      hasStars: false
+    },
+    4: {
+      id: 4,
+      name: "火山地帯",
+      skyColor: 0x260b07,
+      fogColor: 0x3b120b,
+      fogDensity: 0.021,
+      ambientColor: 0x8c3a2b,
+      ambientIntensity: 0.95,
+      dirColor: 0xff7043,
+      dirIntensity: 1.4,
+      accentColor: 0xff3d00,
+      groundColor: 0x1f1918,
+      hasRoof: false,
+      hasLava: true,
+      hasStars: false
+    },
+    5: {
+      id: 5,
+      name: "星空の空中レール",
+      skyColor: 0x050a1c,
+      fogColor: 0x0a1538,
+      fogDensity: 0.012,
+      ambientColor: 0x5c7cfa,
+      ambientIntensity: 1.0,
+      dirColor: 0xc5d8ff,
+      dirIntensity: 1.35,
+      accentColor: 0x38bdf8,
+      groundColor: 0x0d1b3e,
+      hasRoof: false,
+      hasLava: false,
+      hasStars: true
+    }
+  };
+
+  let canvas = null;
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let initialized = false;
+  let animFrameId = null;
+  let lastTimestamp = 0;
+  let elapsedTotal = 0;
+
+  /* 設定・状態 */
+  let currentQuality = "medium"; /* "high" | "medium" | "low" */
+  let currentArea = 1;
+  let selectedSide = "left"; /* "left" | "right" */
+  let runningState = "idle"; /* "idle" | "running" | "detour" | "falling" | "clear" */
+
+  /* カメラ・トロッコモーション補間変数 */
+  let currentX = -1.35;
+  let targetX = -1.35;
+  let currentRoll = 0;
+  let fallTimer = 0;
+  let detourTimer = 0;
+  let shakeIntensity = 0;
+
+  /* ライティング参照 */
+  let ambientLight = null;
+  let dirLight = null;
+  let headlampLight = null;
+  let leftSpotLight = null;
+  let rightSpotLight = null;
+  let areaAccentLight = null;
+
+  /* 3Dオブジェクトグループ */
+  let trackGroup = null;
+  let envGroup = null;
+  let gateGroup = null;
+  let cartGroup = null;
+  let starField = null;
+  let lavaPlane = null;
+  let sparkSystem = null;
+
+  /* 循環スクロール用配列 */
+  const trackSegments = [];
+  const envPillars = [];
+  const TRACK_SEGMENT_LEN = 4.0;
+  const TRACK_SEGMENT_COUNT = 22;
+
+  /* 左右看板＆3D国旗メッシュ */
+  let leftSignMesh = null;
+  let rightSignMesh = null;
+  let leftSignCanvas = null;
+  let rightSignCanvas = null;
+  let leftSignTex = null;
+  let rightSignTex = null;
+
+  let leftFlagMesh = null;
+  let rightFlagMesh = null;
+  let leftFlagBasePos = null;
+  let rightFlagBasePos = null;
+  const textureLoader = typeof THREE !== "undefined" ? new THREE.TextureLoader() : null;
+  if (textureLoader) {
+    textureLoader.setCrossOrigin("anonymous");
   }
-};
 
-const POLY_HAVEN_DEFAULTS = {
-  hdriId: "kloppenheim_06_puresky",
-  hdriResolution: "1k",
-  groundTextureId: "forrest_ground_01",
-  groundResolution: "1k",
-  rockTextureIds: ["rock_boulder_dry", "rock_04", "aerial_rocks_02"],
-  barkTextureIds: ["bark_brown_02", "tree_bark_03", "pine_bark"],
-  foliageTextureIds: ["forest_leaves_02", "moss_01", "hedge_01"],
-  ballastTextureIds: ["gravel_concrete_03", "pebble_ground_01", "brown_mud_leaves_01"]
-};
+  /* PBRプロシージャルテクスチャキャッシュ */
+  const pbrCache = {};
 
-/**
- * 外部3Dモデル設定（必要に応じて ./models/xxx.glb のURLを設定）
- * 未設定時は高精細プロシージャル造形＋Poly Haven PBRテクスチャを使用します。
- */
-const EXTERNAL_MODEL_DEFAULTS = {
-  cartUrl: null,   // 例: "./models/trocco_cart.glb"
-  treeUrl: null,   // 例: "./models/tree.glb"
-  rockUrl: null,   // 例: "./models/rock.glb"
-  cartScale: 1.0,
-  treeScale: 1.0,
-  rockScale: 1.0
-};
+  /* ----------------------------------------------------------------------
+     プロシージャル PBR テクスチャ＆法線マップ生成（オフラインでもリアル質感）
+     ---------------------------------------------------------------------- */
+  function createNoiseCanvas(size, baseRgb, variation, patternType) {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
 
-const COURSE_THEMES = {
-  mix: {
-    sky: 0x6ec6ff,
-    fog: 0xbbe6ff,
-    ground: 0x4caf50,
-    propPrimary: 0x2e7d32,
-    leafTint: 0xffffff,
-    propAccent: 0x6d4c41,
-    railGlow: 0xffca28,
-    ambientIntensity: 0.78,
-    sunColor: 0xfff8e1
-  },
-  asia: {
-    sky: 0xffb74d,
-    fog: 0xffe0b2,
-    ground: 0x7cb342,
-    propPrimary: 0xd84315,
-    leafTint: 0xffccbc,
-    propAccent: 0x8d6e63,
-    railGlow: 0xff7043,
-    ambientIntensity: 0.78,
-    sunColor: 0xffe0b2
-  },
-  europe: {
-    sky: 0x7986cb,
-    fog: 0xcfd8dc,
-    ground: 0x558b2f,
-    propPrimary: 0x33691e,
-    leafTint: 0xdcedc8,
-    propAccent: 0x5d4037,
-    railGlow: 0x4fc3f7,
-    ambientIntensity: 0.75,
-    sunColor: 0xffffff
-  },
-  africa: {
-    sky: 0xff8a65,
-    fog: 0xffccbc,
-    ground: 0xd4a359,
-    propPrimary: 0x689f38,
-    leafTint: 0xfff9c4,
-    propAccent: 0x795548,
-    railGlow: 0xffca28,
-    ambientIntensity: 0.8,
-    sunColor: 0xffe082
-  },
-  north_america: {
-    sky: 0x4fc3f7,
-    fog: 0xb3e5fc,
-    ground: 0x689f38,
-    propPrimary: 0x2e7d32,
-    leafTint: 0xe8f5e9,
-    propAccent: 0x5d4037,
-    railGlow: 0x29b6f6,
-    ambientIntensity: 0.76,
-    sunColor: 0xfffde7
-  },
-  south_america: {
-    sky: 0x4dd0e1,
-    fog: 0xb2ebf2,
-    ground: 0x2e7d32,
-    propPrimary: 0x1b5e20,
-    leafTint: 0xc8e6c9,
-    propAccent: 0x4e342e,
-    railGlow: 0x66bb6a,
-    ambientIntensity: 0.78,
-    sunColor: 0xfff9c4
-  },
-  oceania: {
-    sky: 0x29b6f6,
-    fog: 0xb3e5fc,
-    ground: 0xe6ce9a,
-    propPrimary: 0x00897b,
-    leafTint: 0xb2dfdb,
-    propAccent: 0x6d4c41,
-    railGlow: 0x26c6da,
-    ambientIntensity: 0.82,
-    sunColor: 0xffffff
-  },
-  revenge: {
-    sky: 0x311b92,
-    fog: 0x7e57c2,
-    ground: 0x37474f,
-    propPrimary: 0x512da8,
-    leafTint: 0xd1c4e9,
-    propAccent: 0x455a64,
-    railGlow: 0xff4081,
-    ambientIntensity: 0.68,
-    sunColor: 0xd1c4e9
-  }
-};
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        let grain = (Math.sin(x * 0.23) * Math.cos(y * 0.19) + (Math.random() - 0.5) * 1.4) * variation;
 
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
+        if (patternType === "wood") {
+          const ring = Math.sin(y * 0.45 + Math.sin(x * 0.06) * 3.0) * variation * 1.2;
+          grain = ring + (Math.random() - 0.5) * (variation * 0.5);
+        } else if (patternType === "stone") {
+          const bx = Math.floor(x / (size / 4));
+          const by = Math.floor(y / (size / 4));
+          const edgeX = x % (size / 4) < 3;
+          const edgeY = y % (size / 4) < 3;
+          const blockTint = ((bx + by) % 2 === 0 ? 10 : -10);
+          grain += blockTint - (edgeX || edgeY ? 35 : 0);
+        } else if (patternType === "cloth") {
+          const weave = ((x % 4 === 0 ? 1 : 0) + (y % 4 === 0 ? 1 : 0)) * 6;
+          grain = weave + (Math.random() - 0.5) * 6;
+        }
 
-function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
-}
-
-function easeOutCubic(t) {
-  return 1 - Math.pow(1 - clamp(t, 0, 1), 3);
-}
-
-/**
- * 岩肌・枝葉用の決定論的3Dノイズ（稜線強調付き）
- */
-function rockNoise3D(x, y, z, seed = 0) {
-  const n1 = Math.sin(x * 2.3 + y * 1.7 + seed * 1.13) * Math.cos(z * 2.1 - x * 1.3 + seed * 0.71);
-  const n2 = Math.sin(x * 4.7 - z * 3.9 + y * 2.8 + seed * 2.37) * 0.5;
-  const n3 = Math.cos(y * 7.3 + x * 5.9 + z * 6.1 - seed * 1.91) * 0.25;
-  const ridge = (1.0 - Math.abs(Math.sin(x * 3.1 + z * 2.7 + y * 1.9 + seed))) * 0.36;
-  return n1 * 0.45 + n2 * 0.3 + n3 * 0.2 + ridge;
-}
-
-/**
- * 継ぎ目のないトライプラナーUVをジオメトリへ焼き込む
- */
-function applyTriplanarUVs(geometry, uvScale = 0.55) {
-  const pos = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  if (!pos || !uv) return;
-
-  for (let i = 0; i < pos.count; i += 3) {
-    const ax = pos.getX(i), ay = pos.getY(i), az = pos.getZ(i);
-    const bx = pos.getX(i + 1), by = pos.getY(i + 1), bz = pos.getZ(i + 1);
-    const cx = pos.getX(i + 2), cy = pos.getY(i + 2), cz = pos.getZ(i + 2);
-
-    const ux = bx - ax, uy = by - ay, uz = bz - az;
-    const vx = cx - ax, vy = cy - ay, vz = cz - az;
-
-    const nx = Math.abs(uy * vz - uz * vy);
-    const ny = Math.abs(uz * vx - ux * vz);
-    const nz = Math.abs(ux * vy - uy * vx);
-
-    for (let k = 0; k < 3; k++) {
-      const px = pos.getX(i + k);
-      const py = pos.getY(i + k);
-      const pz = pos.getZ(i + k);
-
-      if (nx >= ny && nx >= nz) {
-        uv.setXY(i + k, pz * uvScale + 0.5, py * uvScale + 0.5);
-      } else if (ny >= nx && ny >= nz) {
-        uv.setXY(i + k, px * uvScale + 0.5, pz * uvScale + 0.5);
-      } else {
-        uv.setXY(i + k, px * uvScale + 0.5, py * uvScale + 0.5);
+        data[idx] = Math.max(0, Math.min(255, baseRgb[0] + grain));
+        data[idx + 1] = Math.max(0, Math.min(255, baseRgb[1] + grain));
+        data[idx + 2] = Math.max(0, Math.min(255, baseRgb[2] + grain));
+        data[idx + 3] = 255;
       }
     }
+    ctx.putImageData(img, 0, 0);
+    return c;
   }
-  uv.needsUpdate = true;
-}
 
-export class TroccoScene3D {
-  constructor(canvas, { quality = "medium", THREE = null, polyHaven = null, models = null } = {}) {
-    this.canvas = canvas;
-    this.THREE = THREE || (typeof window !== "undefined" ? window.THREE : null);
-    this.polyHavenConfig = { ...POLY_HAVEN_DEFAULTS, ...(polyHaven || {}) };
-    this.modelsConfig = { ...EXTERNAL_MODEL_DEFAULTS, ...(models || {}) };
-    this.quality = QUALITY_PRESETS[quality] ? quality : "medium";
-    this.themeKey = "mix";
+  function createNormalCanvasFromHeight(heightCanvas, strength) {
+    const w = heightCanvas.width;
+    const h = heightCanvas.height;
+    const srcCtx = heightCanvas.getContext("2d");
+    const srcData = srcCtx.getImageData(0, 0, w, h).data;
 
-    this.scene = null;
-    this.camera = null;
-    this.renderer = null;
-    this.sunLight = null;
-    this.ambientLight = null;
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = w;
+    outCanvas.height = h;
+    const outCtx = outCanvas.getContext("2d");
+    const outImg = outCtx.createImageData(w, h);
+    const out = outImg.data;
 
-    this.cartGroup = null;
-    this.cartFallbackMeshGroup = null;
-    this.externalCartMesh = null;
-    this.externalTreeTemplate = null;
-    this.externalRockTemplate = null;
-    this.cartWheels = [];
-    this.trackGroup = null;
-    this.bedMat = null;
-    this.ties = [];
-    this.sceneryGroup = null;
-    this.sceneryItems = [];
-    this.gateGroup = null;
-    this.leftBoardMesh = null;
-    this.rightBoardMesh = null;
-    this.leftFrameMat = null;
-    this.rightFrameMat = null;
-    this.leftBoardTexture = null;
-    this.rightBoardTexture = null;
-    this.groundMesh = null;
-    this.groundMat = null;
-    this.groundMaps = { color: null, roughness: null, normal: null };
-    this.envRenderTarget = null;
-    this.skyTexture = null;
-
-    // リアル自然物用マテリアル＆共有ジオメトリプール
-    this.rockMat = null;
-    this.trunkMat = null;
-    this.leafMat = null;
-    this.shadowBlobMat = null;
-    this.rockMaps = null;
-    this.barkMaps = null;
-    this.foliageMaps = null;
-    this.bedMaps = null;
-    this.rockGeometries = [];
-    this.foliageGeometries = [];
-    this.trunkGeometry = null;
-    this.shadowBlobGeometry = null;
-
-    this.particleGroup = null;
-    this.particles = [];
-
-    this.mode = "idle";
-    this.selectedSide = "left";
-    this.tiltInput = 0;
-    this.progress = 0;
-    this.baseSpeed = 24;
-    this.speedMultiplier = 1;
-    this.trackScroll = 0;
-
-    this.resolveTimer = 0;
-    this.resolveDuration = 1.15;
-    this.resolveSide = "left";
-    this.resolveCallback = null;
-    this.shakeIntensity = 0;
-
-    this.rafId = null;
-    this.lastTime = 0;
-    this.disposed = false;
-
-    this._handleResize = this._handleResize.bind(this);
-    this._animate = this._animate.bind(this);
-
-    if (this.THREE && this.canvas) {
-      this._initScene();
-      this._loadExternalAssets();
-      this.start();
-    } else {
-      console.warn("Three.js または Canvas が見つからないため 3D 描画をスキップします。");
+    function sampleHeight(x, y) {
+      const wx = (x + w) % w;
+      const wy = (y + h) % h;
+      return srcData[(wy * w + wx) * 4] / 255;
     }
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = (sampleHeight(x + 1, y) - sampleHeight(x - 1, y)) * strength;
+        const dy = (sampleHeight(x, y + 1) - sampleHeight(x, y - 1)) * strength;
+        const invLen = 1.0 / Math.sqrt(dx * dx + dy * dy + 1.0);
+        const nx = -dx * invLen;
+        const ny = -dy * invLen;
+        const nz = invLen;
+
+        const idx = (y * w + x) * 4;
+        out[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        out[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        out[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        out[idx + 3] = 255;
+      }
+    }
+    outCtx.putImageData(outImg, 0, 0);
+    return outCanvas;
   }
 
-  _initScene() {
-    const THREE = this.THREE;
-    const preset = QUALITY_PRESETS[this.quality];
-    const theme = COURSE_THEMES[this.themeKey];
+  function getPbrTextures(key, baseRgb, variation, patternType, repeatX, repeatY) {
+    if (pbrCache[key]) return pbrCache[key];
 
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(theme.sky);
-    this.scene.fog = new THREE.Fog(theme.fog, preset.fogNear, preset.fogFar);
+    const size = 128;
+    const albedoCanvas = createNoiseCanvas(size, baseRgb, variation, patternType);
+    const normalCanvas = createNormalCanvasFromHeight(albedoCanvas, 2.4);
 
-    const width = this.canvas.clientWidth || window.innerWidth || 800;
-    const height = this.canvas.clientHeight || window.innerHeight || 600;
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 220);
-    this.camera.position.set(0, 3.6, 7.6);
-    this.camera.lookAt(0, 1.5, -14);
+    const map = new THREE.CanvasTexture(albedoCanvas);
+    const normalMap = new THREE.CanvasTexture(normalCanvas);
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas,
-      antialias: preset.antialias,
+    [map, normalMap].forEach(function (tex) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX || 1, repeatY || 1);
+    });
+
+    pbrCache[key] = { map: map, normalMap: normalMap };
+    return pbrCache[key];
+  }
+
+  /* ----------------------------------------------------------------------
+     初期化・レンダラー構築
+     ---------------------------------------------------------------------- */
+  function init(canvasEl) {
+    if (initialized) return;
+    canvas = canvasEl || document.getElementById("trocco-canvas");
+    if (!canvas || typeof THREE === "undefined") return;
+
+    renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: true,
       powerPreference: "high-performance"
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxPixelRatio));
-    this.renderer.setSize(width, height, false);
-    this.renderer.shadowMap.enabled = preset.shadows;
-    if (preset.shadows) {
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    }
-    if (THREE.ACESFilmicToneMapping) {
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.08;
-    }
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
 
-    this.ambientLight = new THREE.AmbientLight(0xffffff, theme.ambientIntensity);
-    this.scene.add(this.ambientLight);
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(AREA_CONFIGS[1].skyColor);
+    scene.fog = new THREE.FogExp2(AREA_CONFIGS[1].fogColor, AREA_CONFIGS[1].fogDensity);
 
-    this.sunLight = new THREE.DirectionalLight(theme.sunColor, 1.3);
-    this.sunLight.position.set(16, 28, 12);
-    if (preset.shadows) {
-      this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(1024, 1024);
-    }
-    this.scene.add(this.sunLight);
+    camera = new THREE.PerspectiveCamera(58, global.innerWidth / global.innerHeight, 0.1, 180);
+    camera.position.set(currentX, 2.35, 6.2);
+    camera.lookAt(0, 1.8, -14);
 
-    this._initSceneryAssets();
-    this._buildGround();
-    this._buildTrack();
-    this._buildCart();
-    this._buildBranchGates();
-    this._rebuildScenery();
-    this._buildConfettiPool();
+    setupLights();
+    buildTrackSystem();
+    buildEnvironmentProps();
+    buildGateAndFlags();
+    buildTroccoCart();
+    buildSparkParticles();
 
-    window.addEventListener("resize", this._handleResize);
+    applyQualitySettings(currentQuality);
+    setArea(1);
+
+    global.addEventListener("resize", handleResize);
+    initialized = true;
+    lastTimestamp = performance.now();
+    animFrameId = global.requestAnimationFrame(animate);
   }
 
-  // =========================================================================
-  // 高精細・自然な岩＆樹木のジオメトリ生成
-  // =========================================================================
+  function setupLights() {
+    ambientLight = new THREE.AmbientLight(0x607080, 0.9);
+    scene.add(ambientLight);
 
-  _createSculptedBoulderGeometry(seed = 0) {
-    const THREE = this.THREE;
-    const base = new THREE.IcosahedronGeometry(1, 3);
-    const geo = base.index ? base.toNonIndexed() : base;
-    if (geo !== base) base.dispose();
+    dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    dirLight.position.set(12, 24, 14);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 70;
+    const d = 18;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
 
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
+    /* トロッコ前照灯 */
+    headlampLight = new THREE.SpotLight(0xfff4cc, 2.2, 46, Math.PI * 0.28, 0.45, 1.0);
+    headlampLight.position.set(0, 2.4, 4.2);
+    headlampLight.target.position.set(0, 1.5, -18);
+    scene.add(headlampLight);
+    scene.add(headlampLight.target);
 
-      const d = rockNoise3D(x, y, z, seed);
-      const r = 1.0 + d * 0.34;
+    /* 左右分岐看板・3D国旗専用のスポットライト（視認性確保） */
+    leftSpotLight = new THREE.SpotLight(0xffffff, 2.1, 36, Math.PI * 0.22, 0.4, 0.8);
+    leftSpotLight.position.set(-3.2, 6.8, -4.5);
+    leftSpotLight.target.position.set(-2.5, 3.2, -13.5);
+    scene.add(leftSpotLight);
+    scene.add(leftSpotLight.target);
 
-      let vx = x * r * 1.18;
-      let vy = y * r * 0.84;
-      let vz = z * r * 1.06;
+    rightSpotLight = new THREE.SpotLight(0xffffff, 2.1, 36, Math.PI * 0.22, 0.4, 0.8);
+    rightSpotLight.position.set(3.2, 6.8, -4.5);
+    rightSpotLight.target.position.set(2.5, 3.2, -13.5);
+    scene.add(rightSpotLight);
+    scene.add(rightSpotLight.target);
 
-      // 底面をやや平らにして地面へ自然に埋まる形状にする
-      if (vy < -0.22) {
-        vy = -0.22 + (vy + 0.22) * 0.32;
-      }
-
-      pos.setXYZ(i, vx, vy, vz);
-    }
-
-    pos.needsUpdate = true;
-    applyTriplanarUVs(geo, 0.55);
-    geo.computeVertexNormals();
-    return geo;
+    /* エリア演出用アクセントライト */
+    areaAccentLight = new THREE.PointLight(0xff9800, 1.5, 38);
+    areaAccentLight.position.set(0, 3.5, -10);
+    scene.add(areaAccentLight);
   }
 
-  _createOrganicFoliageGeometry(seed = 0) {
-    const THREE = this.THREE;
-    const base = new THREE.IcosahedronGeometry(1, 2);
-    const geo = base.index ? base.toNonIndexed() : base;
-    if (geo !== base) base.dispose();
+  /* ----------------------------------------------------------------------
+     複線レール＆木製枕木の構築（左右ルート分岐構造）
+     ---------------------------------------------------------------------- */
+  function buildTrackSystem() {
+    trackGroup = new THREE.Group();
+    scene.add(trackGroup);
 
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
+    const woodTex = getPbrTextures("wood_tie", [92, 62, 38], 24, "wood", 2, 1);
+    const ironTex = getPbrTextures("rust_iron", [118, 112, 108], 18, "noise", 1, 4);
+    const bedTex = getPbrTextures("stone_bed", [68, 70, 76], 22, "stone", 4, 2);
 
-      const n =
-        Math.sin(x * 3.4 + seed) * Math.cos(z * 3.2 - seed * 0.8) * 0.22 +
-        Math.sin(y * 5.1 + x * 4.3 + seed * 1.7) * 0.12;
-      const r = 1.0 + n;
-
-      let vx = x * r * 1.12;
-      let vy = y * r * 0.78;
-      let vz = z * r * 1.12;
-      if (vy < -0.28) vy *= 0.65;
-
-      pos.setXYZ(i, vx, vy, vz);
-    }
-
-    pos.needsUpdate = true;
-    applyTriplanarUVs(geo, 0.7);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  _initSceneryAssets() {
-    const THREE = this.THREE;
-    const theme = COURSE_THEMES[this.themeKey] || COURSE_THEMES.mix;
-
-    this.rockMat = new THREE.MeshStandardMaterial({
-      color: 0x8d8b84,
-      roughness: 0.9,
-      metalness: 0.04
+    const tieMat = new THREE.MeshStandardMaterial({
+      map: woodTex.map,
+      normalMap: woodTex.normalMap,
+      roughness: 0.86,
+      metalness: 0.05
     });
-    this.trunkMat = new THREE.MeshStandardMaterial({
-      color: theme.propAccent,
-      roughness: 0.92,
-      metalness: 0.02
-    });
-    this.leafMat = new THREE.MeshStandardMaterial({
-      color: theme.propPrimary,
-      roughness: 0.84,
-      metalness: 0.02
-    });
-    this.shadowBlobMat = new THREE.MeshBasicMaterial({
-      color: 0x0b1510,
-      transparent: true,
-      opacity: 0.24,
-      depthWrite: false
-    });
-
-    this.rockGeometries = [
-      this._createSculptedBoulderGeometry(1.1),
-      this._createSculptedBoulderGeometry(3.7),
-      this._createSculptedBoulderGeometry(7.3),
-      this._createSculptedBoulderGeometry(12.9)
-    ];
-    this.foliageGeometries = [
-      this._createOrganicFoliageGeometry(2.1),
-      this._createOrganicFoliageGeometry(5.8),
-      this._createOrganicFoliageGeometry(9.4)
-    ];
-    this.trunkGeometry = new THREE.CylinderGeometry(0.16, 0.38, 3.0, 10, 1);
-    this.shadowBlobGeometry = new THREE.CircleGeometry(1.4, 16);
-  }
-
-  // =========================================================================
-  // 外部 GLB/GLTF ＆ Poly Haven アセット読み込み
-  // =========================================================================
-
-  async _loadExternalAssets() {
-    if (!this.THREE || this.disposed) return;
-    await Promise.allSettled([
-      this._loadGltfModels(),
-      this._loadPolyHavenGroundTexture(),
-      this._loadPolyHavenSceneryTextures(),
-      this._loadPolyHavenEnvironment()
-    ]);
-  }
-
-  _loadGltfPromise(url) {
-    return new Promise((resolve, reject) => {
-      const GLTFLoader =
-        this.THREE.GLTFLoader ||
-        (typeof window !== "undefined" ? window.GLTFLoader : null);
-
-      if (!GLTFLoader) {
-        reject(new Error("GLTFLoader が見つかりません"));
-        return;
-      }
-      if (!url) {
-        reject(new Error("モデルURLが未指定です"));
-        return;
-      }
-
-      const loader = new GLTFLoader();
-      loader.setCrossOrigin("anonymous");
-      loader.load(
-        url,
-        (gltf) => resolve(gltf.scene),
-        undefined,
-        (err) => reject(err)
-      );
-    });
-  }
-
-  _enableShadowsOnObject(root, { cast = true, receive = true } = {}) {
-    root.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = cast;
-        obj.receiveShadow = receive;
-      }
-    });
-  }
-
-  async _loadGltfModels() {
-    const { cartUrl, treeUrl, rockUrl, cartScale, treeScale, rockScale } = this.modelsConfig;
-
-    if (cartUrl && this.cartGroup) {
-      try {
-        const cartModel = await this._loadGltfPromise(cartUrl);
-        if (this.disposed || !this.cartGroup) return;
-
-        cartModel.scale.setScalar(cartScale);
-        this._enableShadowsOnObject(cartModel, { cast: true, receive: true });
-
-        if (this.cartFallbackMeshGroup) {
-          this.cartFallbackMeshGroup.visible = false;
-        }
-        if (this.externalCartMesh) {
-          this.cartGroup.remove(this.externalCartMesh);
-        }
-        this.externalCartMesh = cartModel;
-        this.cartGroup.add(cartModel);
-      } catch (err) {
-        console.warn("外部トロッコモデルの読み込みをスキップしました:", err);
-      }
-    }
-
-    let sceneryUpdated = false;
-
-    if (treeUrl) {
-      try {
-        const treeModel = await this._loadGltfPromise(treeUrl);
-        if (this.disposed) return;
-        treeModel.scale.setScalar(treeScale);
-        this._enableShadowsOnObject(treeModel, { cast: true, receive: true });
-        this.externalTreeTemplate = treeModel;
-        sceneryUpdated = true;
-      } catch (err) {
-        console.warn("外部ツリーモデルの読み込みをスキップしました:", err);
-      }
-    }
-
-    if (rockUrl) {
-      try {
-        const rockModel = await this._loadGltfPromise(rockUrl);
-        if (this.disposed) return;
-        rockModel.scale.setScalar(rockScale);
-        this._enableShadowsOnObject(rockModel, { cast: true, receive: true });
-        this.externalRockTemplate = rockModel;
-        sceneryUpdated = true;
-      } catch (err) {
-        console.warn("外部ロックモデルの読み込みをスキップしました:", err);
-      }
-    }
-
-    if (sceneryUpdated && this.scene) {
-      this._rebuildScenery();
-    }
-  }
-
-  async _fetchPolyHavenFiles(assetId) {
-    if (!assetId) return null;
-    const res = await fetch(`https://api.polyhaven.com/files/${encodeURIComponent(assetId)}`);
-    if (!res.ok) {
-      throw new Error(`Poly Haven API error (${res.status}) for ${assetId}`);
-    }
-    return res.json();
-  }
-
-  _configureRepeatTexture(tex, isColor = false, repeatX = null, repeatY = null) {
-    const THREE = this.THREE;
-    const defaultRep = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
-    const rx = repeatX ?? defaultRep;
-    const ry = repeatY ?? rx;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(rx, ry);
-    if (isColor && THREE.SRGBColorSpace) {
-      tex.colorSpace = THREE.SRGBColorSpace;
-    }
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  _loadTexturePromise(url, isColor = false, repeatX = null, repeatY = null) {
-    return new Promise((resolve, reject) => {
-      if (!url || !this.THREE) {
-        reject(new Error("Invalid texture URL"));
-        return;
-      }
-      const loader = new this.THREE.TextureLoader();
-      loader.setCrossOrigin("anonymous");
-      loader.load(
-        url,
-        (tex) => resolve(this._configureRepeatTexture(tex, isColor, repeatX, repeatY)),
-        undefined,
-        (err) => reject(err)
-      );
-    });
-  }
-
-  async _loadFirstAvailablePolyHavenTexture(
-    material,
-    candidateIds,
-    { repeatX = 2, repeatY = null, resolution = "1k", normalStrength = 1.25, tintHex = 0xffffff } = {}
-  ) {
-    if (!material || !Array.isArray(candidateIds) || candidateIds.length === 0) return null;
-
-    for (const assetId of candidateIds) {
-      try {
-        const files = await this._fetchPolyHavenFiles(assetId);
-        const resKey = files?.diff?.[resolution] ? resolution : "1k";
-
-        const diffUrl = files?.diff?.[resKey]?.jpg?.url || files?.diff?.[resKey]?.png?.url;
-        const roughUrl = files?.rough?.[resKey]?.jpg?.url || files?.rough?.[resKey]?.png?.url;
-        const normalUrl =
-          files?.nor_gl?.[resKey]?.jpg?.url ||
-          files?.nor_gl?.[resKey]?.png?.url ||
-          files?.nor_dx?.[resKey]?.jpg?.url;
-
-        if (!diffUrl) continue;
-
-        const [diffTex, roughTex, normalTex] = await Promise.all([
-          this._loadTexturePromise(diffUrl, true, repeatX, repeatY).catch(() => null),
-          roughUrl ? this._loadTexturePromise(roughUrl, false, repeatX, repeatY).catch(() => null) : Promise.resolve(null),
-          normalUrl ? this._loadTexturePromise(normalUrl, false, repeatX, repeatY).catch(() => null) : Promise.resolve(null)
-        ]);
-
-        if (this.disposed || !material) return null;
-        if (!diffTex) continue;
-
-        material.map = diffTex;
-        material.color.setHex(tintHex);
-        if (roughTex) {
-          material.roughnessMap = roughTex;
-          material.roughness = 0.95;
-        }
-        if (normalTex) {
-          material.normalMap = normalTex;
-          if (material.normalScale) {
-            material.normalScale.set(normalStrength, normalStrength);
-          }
-        }
-        material.needsUpdate = true;
-        return { color: diffTex, roughness: roughTex, normal: normalTex };
-      } catch {
-        // 次の候補IDを試す
-      }
-    }
-    return null;
-  }
-
-  async _loadPolyHavenSceneryTextures() {
-    const {
-      rockTextureIds,
-      barkTextureIds,
-      foliageTextureIds,
-      ballastTextureIds
-    } = this.polyHavenConfig;
-
-    const theme = COURSE_THEMES[this.themeKey] || COURSE_THEMES.mix;
-
-    const [rockMaps, barkMaps, foliageMaps, bedMaps] = await Promise.all([
-      this._loadFirstAvailablePolyHavenTexture(this.rockMat, rockTextureIds, {
-        repeatX: 2.2,
-        normalStrength: 1.55,
-        tintHex: 0xffffff
-      }),
-      this._loadFirstAvailablePolyHavenTexture(this.trunkMat, barkTextureIds, {
-        repeatX: 2,
-        repeatY: 3,
-        normalStrength: 1.35,
-        tintHex: 0xffffff
-      }),
-      this._loadFirstAvailablePolyHavenTexture(this.leafMat, foliageTextureIds, {
-        repeatX: 2.5,
-        normalStrength: 1.15,
-        tintHex: theme.leafTint || 0xffffff
-      }),
-      this._loadFirstAvailablePolyHavenTexture(this.bedMat, ballastTextureIds, {
-        repeatX: 2,
-        repeatY: 55,
-        normalStrength: 1.1,
-        tintHex: 0xd7ccc8
-      })
-    ]);
-
-    if (this.disposed) return;
-    this.rockMaps = rockMaps;
-    this.barkMaps = barkMaps;
-    this.foliageMaps = foliageMaps;
-    this.bedMaps = bedMaps;
-  }
-
-  async _loadPolyHavenGroundTexture() {
-    const { groundTextureId, groundResolution } = this.polyHavenConfig;
-    if (!groundTextureId || !this.groundMat) return;
-
-    try {
-      const files = await this._fetchPolyHavenFiles(groundTextureId);
-      const resKey = files?.diff?.[groundResolution] ? groundResolution : "1k";
-
-      const diffUrl = files?.diff?.[resKey]?.jpg?.url || files?.diff?.[resKey]?.png?.url;
-      const roughUrl = files?.rough?.[resKey]?.jpg?.url || files?.rough?.[resKey]?.png?.url;
-      const normalUrl =
-        files?.nor_gl?.[resKey]?.jpg?.url ||
-        files?.nor_gl?.[resKey]?.png?.url ||
-        files?.nor_dx?.[resKey]?.jpg?.url;
-
-      const [diffTex, roughTex, normalTex] = await Promise.all([
-        diffUrl ? this._loadTexturePromise(diffUrl, true).catch(() => null) : Promise.resolve(null),
-        roughUrl ? this._loadTexturePromise(roughUrl, false).catch(() => null) : Promise.resolve(null),
-        normalUrl ? this._loadTexturePromise(normalUrl, false).catch(() => null) : Promise.resolve(null)
-      ]);
-
-      if (this.disposed || !this.groundMat) return;
-
-      this.groundMaps = { color: diffTex, roughness: roughTex, normal: normalTex };
-
-      if (diffTex) {
-        this.groundMat.map = diffTex;
-        this.groundMat.color.setHex(0xffffff);
-      }
-      if (roughTex) {
-        this.groundMat.roughnessMap = roughTex;
-        this.groundMat.roughness = 1.0;
-      }
-      if (normalTex) {
-        this.groundMat.normalMap = normalTex;
-        if (this.groundMat.normalScale) {
-          this.groundMat.normalScale.set(1.2, 1.2);
-        }
-      }
-      this.groundMat.needsUpdate = true;
-    } catch (err) {
-      console.warn("Poly Haven 地面テクスチャの読み込みをスキップしました:", err);
-    }
-  }
-
-  async _loadPolyHavenEnvironment() {
-    const { hdriId, hdriResolution } = this.polyHavenConfig;
-    if (!hdriId || !this.scene || !this.renderer) return;
-
-    const RGBELoader =
-      this.THREE.RGBELoader ||
-      (typeof window !== "undefined" ? window.RGBELoader : null);
-
-    if (RGBELoader) {
-      try {
-        const files = await this._fetchPolyHavenFiles(hdriId);
-        const resKey = files?.hdri?.[hdriResolution]?.hdr?.url ? hdriResolution : "1k";
-        const hdrUrl = files?.hdri?.[resKey]?.hdr?.url;
-        if (typeof hdrUrl === "string") {
-          const loader = new RGBELoader();
-          loader.setCrossOrigin("anonymous");
-
-          const hdrTexture = await new Promise((resolve, reject) => {
-            loader.load(hdrUrl, resolve, undefined, reject);
-          });
-
-          if (this.disposed || !this.scene || !this.renderer) {
-            hdrTexture.dispose();
-            return;
-          }
-
-          const pmremGenerator = new this.THREE.PMREMGenerator(this.renderer);
-          pmremGenerator.compileEquirectangularShader();
-          const envRT = pmremGenerator.fromEquirectangular(hdrTexture);
-
-          if (this.envRenderTarget) {
-            this.envRenderTarget.dispose();
-          }
-          this.envRenderTarget = envRT;
-          this.scene.environment = envRT.texture;
-          this.scene.environmentIntensity = 0.85;
-          this.scene.background = envRT.texture;
-
-          hdrTexture.dispose();
-          pmremGenerator.dispose();
-          return;
-        }
-      } catch (err) {
-        console.warn("Poly Haven HDRIの読み込みをスキップしました:", err);
-      }
-    }
-
-    // RGBELoader 未導入環境向けフォールバック（通常のTextureLoaderでパノラマ空を表示）
-    try {
-      const jpgUrl = `https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/${encodeURIComponent(hdriId)}.jpg`;
-      const loader = new this.THREE.TextureLoader();
-      loader.setCrossOrigin("anonymous");
-      const tex = await new Promise((resolve, reject) => {
-        loader.load(jpgUrl, resolve, undefined, reject);
-      });
-
-      if (this.disposed || !this.scene) {
-        tex.dispose();
-        return;
-      }
-
-      tex.mapping = this.THREE.EquirectangularReflectionMapping;
-      if (this.THREE.SRGBColorSpace) {
-        tex.colorSpace = this.THREE.SRGBColorSpace;
-      }
-      if (this.skyTexture) {
-        this.skyTexture.dispose();
-      }
-      this.skyTexture = tex;
-      this.scene.background = tex;
-      this.scene.environment = tex;
-      this.scene.environmentIntensity = 0.75;
-    } catch (err) {
-      console.warn("Poly Haven 背景空テクスチャの読み込みをスキップしました:", err);
-    }
-  }
-
-  // =========================================================================
-  // 3Dジオメトリ構築
-  // =========================================================================
-
-  _buildGround() {
-    const THREE = this.THREE;
-    const theme = COURSE_THEMES[this.themeKey];
-
-    const groundGeo = new THREE.PlaneGeometry(240, 260);
-    this.groundMat = new THREE.MeshStandardMaterial({
-      color: theme.ground,
-      roughness: 0.88,
-      metalness: 0.04
-    });
-    this.groundMesh = new THREE.Mesh(groundGeo, this.groundMat);
-    this.groundMesh.rotation.x = -Math.PI / 2;
-    this.groundMesh.position.set(0, -0.05, -70);
-    this.groundMesh.receiveShadow = true;
-    this.scene.add(this.groundMesh);
-  }
-
-  _buildTrack() {
-    const THREE = this.THREE;
-    this.trackGroup = new THREE.Group();
-    this.scene.add(this.trackGroup);
-
-    const bedGeo = new THREE.BoxGeometry(4.2, 0.16, 150);
-    this.bedMat = new THREE.MeshStandardMaterial({ color: 0x6d5d53, roughness: 0.92 });
-    const bed = new THREE.Mesh(bedGeo, this.bedMat);
-    bed.position.set(0, 0.02, -55);
-    bed.receiveShadow = true;
-    this.trackGroup.add(bed);
 
     const railMat = new THREE.MeshStandardMaterial({
-      color: 0xcfd8dc,
-      metalness: 0.72,
-      roughness: 0.26
+      map: ironTex.map,
+      normalMap: ironTex.normalMap,
+      roughness: 0.42,
+      metalness: 0.82
     });
-    const railGeo = new THREE.BoxGeometry(0.14, 0.14, 150);
-    for (const x of [-1.05, 1.05]) {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(x, 0.18, -55);
-      this.trackGroup.add(rail);
-    }
 
-    const tieGeo = new THREE.BoxGeometry(3.1, 0.12, 0.36);
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.85 });
-    this.ties = [];
-    for (let i = 0; i < 42; i++) {
-      const tie = new THREE.Mesh(tieGeo, tieMat);
-      tie.position.set(0, 0.1, 14 - i * 3.0);
-      this.trackGroup.add(tie);
-      this.ties.push(tie);
+    const bedMat = new THREE.MeshStandardMaterial({
+      map: bedTex.map,
+      normalMap: bedTex.normalMap,
+      roughness: 0.92,
+      metalness: 0.04
+    });
+
+    const railOffsets = [-2.05, -0.65, 0.65, 2.05];
+
+    for (let i = 0; i < TRACK_SEGMENT_COUNT; i++) {
+      const seg = new THREE.Group();
+      seg.position.z = 8 - i * TRACK_SEGMENT_LEN;
+
+      /* 道床（バラスト・石畳） */
+      const bedMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.35, TRACK_SEGMENT_LEN), bedMat);
+      bedMesh.position.y = -0.22;
+      bedMesh.receiveShadow = true;
+      seg.add(bedMesh);
+
+      /* 木製枕木（1セグメントあたり4本） */
+      for (let t = 0; t < 4; t++) {
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 0.32), tieMat);
+        tie.position.set(0, 0.02, -TRACK_SEGMENT_LEN * 0.5 + (t + 0.5) * (TRACK_SEGMENT_LEN / 4));
+        tie.receiveShadow = true;
+        seg.add(tie);
+      }
+
+      /* 左右2ルートの錆びた鉄レール（計4本） */
+      railOffsets.forEach(function (rx) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, TRACK_SEGMENT_LEN), railMat);
+        rail.position.set(rx, 0.16, 0);
+        rail.castShadow = true;
+        seg.add(rail);
+      });
+
+      trackGroup.add(seg);
+      trackSegments.push(seg);
     }
   }
 
-  _buildCart() {
-    const THREE = this.THREE;
-    this.cartGroup = new THREE.Group();
-    this.cartGroup.position.set(0, 0.25, 1.5);
-    this.scene.add(this.cartGroup);
+  /* ----------------------------------------------------------------------
+     周囲の岩壁・柱・溶岩・星空の環境構築
+     ---------------------------------------------------------------------- */
+  function buildEnvironmentProps() {
+    envGroup = new THREE.Group();
+    scene.add(envGroup);
 
-    this.cartFallbackMeshGroup = new THREE.Group();
-    this.cartGroup.add(this.cartFallbackMeshGroup);
+    const rockTex = getPbrTextures("rock_wall", [82, 74, 68], 34, "stone", 2, 3);
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: rockTex.map,
+      normalMap: rockTex.normalMap,
+      roughness: 0.9,
+      metalness: 0.06
+    });
+
+    for (let i = 0; i < 18; i++) {
+      const pair = new THREE.Group();
+      pair.position.z = 6 - i * 5.0;
+
+      const leftWall = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4, 1), rockMat);
+      leftWall.position.set(-6.6, 2.2, 0);
+      leftWall.scale.set(1.1, 2.4, 1.5);
+      leftWall.rotation.set(i * 0.3, i * 0.7, 0.15);
+      pair.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4, 1), rockMat);
+      rightWall.position.set(6.6, 2.2, 0);
+      rightWall.scale.set(1.1, 2.4, 1.5);
+      rightWall.rotation.set(i * 0.5, i * 0.4, -0.15);
+      pair.add(rightWall);
+
+      /* 洞窟用天井アーチ */
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(14.5, 1.5, 2.6), rockMat);
+      arch.position.set(0, 7.6, 0);
+      arch.name = "caveRoof";
+      pair.add(arch);
+
+      envGroup.add(pair);
+      envPillars.push(pair);
+    }
+
+    /* 火山地帯用の溶岩フロア */
+    const lavaGeo = new THREE.PlaneGeometry(90, 140);
+    const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff3d00 });
+    lavaPlane = new THREE.Mesh(lavaGeo, lavaMat);
+    lavaPlane.rotation.x = -Math.PI / 2;
+    lavaPlane.position.set(0, -4.5, -45);
+    lavaPlane.visible = false;
+    scene.add(lavaPlane);
+
+    /* 星空の空中レール用の星屑パーティクル */
+    const starCount = 900;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let s = 0; s < starCount; s++) {
+      starPositions[s * 3] = (Math.random() - 0.5) * 110;
+      starPositions[s * 3 + 1] = (Math.random() - 0.2) * 55;
+      starPositions[s * 3 + 2] = -Math.random() * 130 + 10;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0xe0f2fe,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.92
+    });
+    starField = new THREE.Points(starGeo, starMat);
+    starField.visible = false;
+    scene.add(starField);
+  }
+
+  /* ----------------------------------------------------------------------
+     左右ルートゲート（メイリオ看板＋風になびく3D国旗メッシュ）
+     ---------------------------------------------------------------------- */
+  function createSignTexture(initialText, sideLabel, accentHex) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 256;
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    drawSignCanvas(c, tex, initialText, sideLabel, accentHex, false);
+    return { canvas: c, texture: tex };
+  }
+
+  function drawSignCanvas(c, tex, mainText, sideLabel, accentHex, isSelected) {
+    const ctx = c.getContext("2d");
+    const w = c.width;
+    const h = c.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    /* 看板ベース */
+    ctx.fillStyle = isSelected ? "#0f2942" : "#1e293b";
+    ctx.fillRect(8, 8, w - 16, h - 16);
+
+    /* 外枠（選択中は金色で強調） */
+    ctx.lineWidth = isSelected ? 14 : 8;
+    ctx.strokeStyle = isSelected ? "#ffca28" : accentHex;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+
+    /* 上部ルートラベル */
+    ctx.fillStyle = isSelected ? "#ffca28" : "#cbd5e1";
+    ctx.font = 'bold 28px "Meiryo", "メイリオ", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(sideLabel, w / 2, 54);
+
+    /* 中央メイン国名テキスト（自動縮小フィット） */
+    const text = String(mainText || "選択ルート");
+    let fontSize = 54;
+    ctx.font = 'bold ' + fontSize + 'px "Meiryo", "メイリオ", sans-serif';
+    while (ctx.measureText(text).width > w - 56 && fontSize > 26) {
+      fontSize -= 2;
+      ctx.font = 'bold ' + fontSize + 'px "Meiryo", "メイリオ", sans-serif';
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, w / 2, 152);
+
+    tex.needsUpdate = true;
+  }
+
+  function buildGateAndFlags() {
+    gateGroup = new THREE.Group();
+    gateGroup.position.set(0, 0, -13.5);
+    scene.add(gateGroup);
+
+    const ironTex = getPbrTextures("gate_iron", [60, 68, 82], 14, "noise", 1, 2);
+    const frameMat = new THREE.MeshStandardMaterial({
+      map: ironTex.map,
+      normalMap: ironTex.normalMap,
+      roughness: 0.45,
+      metalness: 0.78
+    });
+
+    /* 左右と中央の鉄骨支柱＋上部ビーム */
+    [-4.3, 0, 4.3].forEach(function (px) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 5.8, 0.32), frameMat);
+      post.position.set(px, 2.9, 0);
+      gateGroup.add(post);
+    });
+
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.36, 0.36), frameMat);
+    topBeam.position.set(0, 5.7, 0);
+    gateGroup.add(topBeam);
+
+    /* 左看板・右看板 */
+    const leftSignData = createSignTexture("ひだり", "ひだりルート", "#38bdf8");
+    leftSignCanvas = leftSignData.canvas;
+    leftSignTex = leftSignData.texture;
+    leftSignMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.5, 1.75),
+      new THREE.MeshStandardMaterial({ map: leftSignTex, roughness: 0.35, metalness: 0.1 })
+    );
+    leftSignMesh.position.set(-2.15, 4.45, 0.22);
+    gateGroup.add(leftSignMesh);
+
+    const rightSignData = createSignTexture("みぎ", "みぎルート", "#fb923c");
+    rightSignCanvas = rightSignData.canvas;
+    rightSignTex = rightSignData.texture;
+    rightSignMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.5, 1.75),
+      new THREE.MeshStandardMaterial({ map: rightSignTex, roughness: 0.35, metalness: 0.1 })
+    );
+    rightSignMesh.position.set(2.15, 4.45, 0.22);
+    gateGroup.add(rightSignMesh);
+
+    /* 逆トロッコモード用：風になびく3D国旗メッシュ（左右2枚） */
+    const clothTex = getPbrTextures("flag_cloth", [255, 255, 255], 6, "cloth", 4, 3);
+    const flagGeoL = new THREE.PlaneGeometry(3.3, 2.15, 24, 14);
+    const flagGeoR = new THREE.PlaneGeometry(3.3, 2.15, 24, 14);
+
+    leftFlagBasePos = Float32Array.from(flagGeoL.attributes.position.array);
+    rightFlagBasePos = Float32Array.from(flagGeoR.attributes.position.array);
+
+    const leftFlagMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      normalMap: clothTex.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.72,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    });
+
+    const rightFlagMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      normalMap: clothTex.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.72,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    });
+
+    leftFlagMesh = new THREE.Mesh(flagGeoL, leftFlagMat);
+    leftFlagMesh.position.set(-2.15, 3.65, 0.32);
+    leftFlagMesh.visible = false;
+    gateGroup.add(leftFlagMesh);
+
+    rightFlagMesh = new THREE.Mesh(flagGeoR, rightFlagMat);
+    rightFlagMesh.position.set(2.15, 3.65, 0.32);
+    rightFlagMesh.visible = false;
+    gateGroup.add(rightFlagMesh);
+  }
+
+  /* ----------------------------------------------------------------------
+     プレイヤーのトロッコ車体（画面手前下部に臨場感配置）
+     ---------------------------------------------------------------------- */
+  function buildTroccoCart() {
+    cartGroup = new THREE.Group();
+    cartGroup.position.set(currentX, 0.45, 3.9);
+    scene.add(cartGroup);
 
     const bodyMat = new THREE.MeshStandardMaterial({
       color: 0xd84315,
-      roughness: 0.45,
-      metalness: 0.2
+      roughness: 0.42,
+      metalness: 0.55
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0xffca28,
-      roughness: 0.32,
-      metalness: 0.55
+      roughness: 0.3,
+      metalness: 0.75
     });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.7 });
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 2.7), bodyMat);
-    base.position.set(0, 0.72, 0);
-    base.castShadow = true;
-    this.cartFallbackMeshGroup.add(base);
+    /* 車体フロントバンパー＆サイド縁（一人称〜後方視点で見える枠） */
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.56, 0.14), bodyMat);
+    frontWall.position.set(0, 0.25, -0.78);
+    cartGroup.add(frontWall);
 
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.16, 2.84), trimMat);
-    rim.position.set(0, 1.2, 0);
-    this.cartFallbackMeshGroup.add(rim);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.1, 0.2), trimMat);
+    topBar.position.set(0, 0.55, -0.78);
+    cartGroup.add(topBar);
 
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.15, 2.4), darkMat);
-    inner.position.set(0, 1.22, 0);
-    this.cartFallbackMeshGroup.add(inner);
-
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff59d });
-    for (const x of [-0.62, 0.62]) {
-      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12), lampMat);
-      lamp.rotation.x = Math.PI / 2;
-      lamp.position.set(x, 0.85, -1.38);
-      this.cartFallbackMeshGroup.add(lamp);
-    }
-
-    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 14);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.6, roughness: 0.4 });
-    this.cartWheels = [];
-    const wheelCoords = [
-      [-1.02, 0.32, -0.82],
-      [1.02, 0.32, -0.82],
-      [-1.02, 0.32, 0.82],
-      [1.02, 0.32, 0.82]
-    ];
-    for (const [wx, wy, wz] of wheelCoords) {
-      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, wy, wz);
-      this.cartFallbackMeshGroup.add(wheel);
-      this.cartWheels.push(wheel);
-    }
-  }
-
-  _buildBranchGates() {
-    const THREE = this.THREE;
-    this.gateGroup = new THREE.Group();
-    this.gateGroup.position.set(0, 0, -68);
-    this.gateGroup.visible = false;
-    this.scene.add(this.gateGroup);
-
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.6, roughness: 0.3 });
-
-    for (const dir of [-1, 1]) {
-      const branchRail = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 24), railMat);
-      branchRail.position.set(dir * 3.4, 0.12, -2);
-      branchRail.rotation.y = dir * -0.18;
-      this.gateGroup.add(branchRail);
-    }
-
-    const createGateSide = (side) => {
-      const dir = side === "left" ? -1 : 1;
-      const offsetX = dir * 4.35;
-      const sideGroup = new THREE.Group();
-      sideGroup.position.set(offsetX, 0, 0);
-
-      const pillarGeo = new THREE.BoxGeometry(0.45, 6.2, 0.45);
-      const pL = new THREE.Mesh(pillarGeo, pillarMat);
-      pL.position.set(-2.6, 3.1, 0);
-      const pR = new THREE.Mesh(pillarGeo, pillarMat);
-      pR.position.set(2.6, 3.1, 0);
-      sideGroup.add(pL, pR);
-
-      const frameMat = new THREE.MeshStandardMaterial({
-        color: side === "left" ? 0x29b6f6 : 0xff7043,
-        emissive: 0x000000,
-        roughness: 0.4
-      });
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.7, 0.25), frameMat);
-      frame.position.set(0, 4.35, -0.16);
-      sideGroup.add(frame);
-
-      const boardGeo = new THREE.PlaneGeometry(5.1, 3.2);
-      const boardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const board = new THREE.Mesh(boardGeo, boardMat);
-      board.position.set(0, 4.35, 0.02);
-      sideGroup.add(board);
-
-      this.gateGroup.add(sideGroup);
-      if (side === "left") {
-        this.leftBoardMesh = board;
-        this.leftFrameMat = frameMat;
-      } else {
-        this.rightBoardMesh = board;
-        this.rightFrameMat = frameMat;
-      }
-    };
-
-    createGateSide("left");
-    createGateSide("right");
-  }
-
-  _addGroundShadowBlob(parent, radius = 1.2) {
-    if (!this.shadowBlobGeometry || !this.shadowBlobMat) return;
-    const blob = new this.THREE.Mesh(this.shadowBlobGeometry, this.shadowBlobMat);
-    blob.rotation.x = -Math.PI / 2;
-    blob.position.y = -0.02;
-    blob.scale.setScalar(radius);
-    parent.add(blob);
-  }
-
-  _rebuildScenery() {
-    const THREE = this.THREE;
-    if (this.sceneryGroup) {
-      this.scene.remove(this.sceneryGroup);
-      this.sceneryItems = [];
-    }
-
-    const preset = QUALITY_PRESETS[this.quality];
-    const theme = COURSE_THEMES[this.themeKey] || COURSE_THEMES.mix;
-
-    this.sceneryGroup = new THREE.Group();
-    this.scene.add(this.sceneryGroup);
-
-    if (this.trunkMat) {
-      this.trunkMat.color.setHex(this.barkMaps ? 0xffffff : theme.propAccent);
-    }
-    if (this.leafMat) {
-      this.leafMat.color.setHex(this.foliageMaps ? (theme.leafTint || 0xffffff) : theme.propPrimary);
-    }
-
-    for (let i = 0; i < preset.sceneryCount; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const distX = 7.2 + Math.random() * 25;
-      const posZ = 14 - Math.random() * 128;
-
-      const prop = new THREE.Group();
-      const kind = i % 3;
-
-      if (kind === 0 && this.externalTreeTemplate) {
-        const clone = this.externalTreeTemplate.clone();
-        clone.rotation.y = Math.random() * Math.PI * 2;
-        prop.add(clone);
-      } else if (kind === 1 && this.externalRockTemplate) {
-        const clone = this.externalRockTemplate.clone();
-        clone.rotation.y = Math.random() * Math.PI * 2;
-        prop.add(clone);
-      } else if (kind === 0) {
-        // リアルな多段枝葉の木
-        const treeScale = 0.85 + Math.random() * 0.65;
-        this._addGroundShadowBlob(prop, 1.55 * treeScale);
-
-        const trunk = new THREE.Mesh(this.trunkGeometry, this.trunkMat);
-        trunk.position.y = 1.45 * treeScale;
-        trunk.scale.set(treeScale, treeScale, treeScale);
-        trunk.castShadow = true;
-        trunk.receiveShadow = true;
-        prop.add(trunk);
-
-        const tiers = [
-          { y: 2.9, r: 1.95, h: 1.35 },
-          { y: 4.15, r: 1.5, h: 1.25 },
-          { y: 5.25, r: 0.98, h: 1.1 }
-        ];
-        tiers.forEach((tier, idx) => {
-          const fGeo = this.foliageGeometries[(i + idx) % this.foliageGeometries.length];
-          const crown = new THREE.Mesh(fGeo, this.leafMat);
-          crown.position.set(
-            (Math.random() - 0.5) * 0.25,
-            tier.y * treeScale,
-            (Math.random() - 0.5) * 0.25
-          );
-          crown.scale.set(tier.r * treeScale, tier.h * treeScale, tier.r * treeScale);
-          crown.rotation.y = Math.random() * Math.PI * 2;
-          crown.castShadow = true;
-          crown.receiveShadow = true;
-          prop.add(crown);
-        });
-      } else if (kind === 1) {
-        // リアルな岩場クラスター（主岩＋寄り添う小石）
-        const mainScale = 1.05 + Math.random() * 1.65;
-        const mainGeo = this.rockGeometries[i % this.rockGeometries.length];
-
-        this._addGroundShadowBlob(prop, mainScale * 1.18);
-
-        const mainRock = new THREE.Mesh(mainGeo, this.rockMat);
-        mainRock.scale.set(
-          mainScale * (0.95 + Math.random() * 0.35),
-          mainScale * (0.78 + Math.random() * 0.42),
-          mainScale * (0.95 + Math.random() * 0.35)
-        );
-        mainRock.position.y = mainScale * 0.34;
-        mainRock.rotation.set(
-          (Math.random() - 0.5) * 0.22,
-          Math.random() * Math.PI * 2,
-          (Math.random() - 0.5) * 0.22
-        );
-        mainRock.castShadow = true;
-        mainRock.receiveShadow = true;
-        prop.add(mainRock);
-
-        // 足元に寄り添う1〜2個の小さな岩
-        const subCount = 1 + (i % 2);
-        for (let s = 0; s < subCount; s++) {
-          const subScale = mainScale * (0.36 + Math.random() * 0.24);
-          const subGeo = this.rockGeometries[(i + s + 1) % this.rockGeometries.length];
-          const subRock = new THREE.Mesh(subGeo, this.rockMat);
-          const angle = Math.random() * Math.PI * 2;
-          const offset = mainScale * (0.85 + Math.random() * 0.45);
-          subRock.position.set(
-            Math.cos(angle) * offset,
-            subScale * 0.28,
-            Math.sin(angle) * offset
-          );
-          subRock.scale.set(subScale * 1.15, subScale * 0.75, subScale);
-          subRock.rotation.y = Math.random() * Math.PI * 2;
-          subRock.castShadow = true;
-          subRock.receiveShadow = true;
-          prop.add(subRock);
-        }
-      } else {
-        // 有機的な低木・茂みクラスター
-        const bushScale = 0.95 + Math.random() * 0.7;
-        this._addGroundShadowBlob(prop, 1.2 * bushScale);
-
-        for (let b = 0; b < 2; b++) {
-          const fGeo = this.foliageGeometries[(i + b) % this.foliageGeometries.length];
-          const mound = new THREE.Mesh(fGeo, this.leafMat);
-          const s = bushScale * (b === 0 ? 1.0 : 0.72);
-          mound.scale.set(s * 1.15, s * 0.85, s * 1.1);
-          mound.position.set(
-            b === 0 ? 0 : (Math.random() - 0.5) * 1.1,
-            s * 0.55,
-            b === 0 ? 0 : (Math.random() - 0.5) * 1.1
-          );
-          mound.rotation.y = Math.random() * Math.PI * 2;
-          mound.castShadow = true;
-          mound.receiveShadow = true;
-          prop.add(mound);
-        }
-      }
-
-      prop.position.set(side * distX, 0, posZ);
-      this.sceneryGroup.add(prop);
-      this.sceneryItems.push(prop);
-    }
-  }
-
-  _buildConfettiPool() {
-    const THREE = this.THREE;
-    if (this.particleGroup) {
-      this.scene.remove(this.particleGroup);
-    }
-
-    const preset = QUALITY_PRESETS[this.quality];
-    this.particleGroup = new THREE.Group();
-    this.particleGroup.visible = false;
-    this.scene.add(this.particleGroup);
-    this.particles = [];
-
-    const palette = [0xffeb3b, 0xff5252, 0x40c4ff, 0x69f0ae, 0xffab40, 0xe040fb];
-    const geo = new THREE.PlaneGeometry(0.32, 0.22);
-
-    for (let i = 0; i < preset.particleCount; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: palette[i % palette.length],
-        side: THREE.DoubleSide
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      this.particleGroup.add(mesh);
-      this.particles.push({
-        mesh,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        vrx: 0,
-        vry: 0
-      });
-    }
-  }
-
-  _spawnConfetti(originX = 0) {
-    if (!this.particleGroup) return;
-    this.particleGroup.visible = true;
-    for (const p of this.particles) {
-      p.mesh.position.set(
-        originX + (Math.random() - 0.5) * 4.5,
-        2.5 + Math.random() * 2.5,
-        -2.5 + (Math.random() - 0.5) * 3.0
-      );
-      p.vx = (Math.random() - 0.5) * 9;
-      p.vy = 4 + Math.random() * 8;
-      p.vz = -2 + (Math.random() - 0.5) * 7;
-      p.vrx = (Math.random() - 0.5) * 12;
-      p.vry = (Math.random() - 0.5) * 12;
-    }
-  }
-
-  // =========================================================================
-  // 公開API
-  // =========================================================================
-
-  setTheme(courseKey = "mix") {
-    const key = COURSE_THEMES[courseKey] ? courseKey : "mix";
-    this.themeKey = key;
-    if (!this.scene) return;
-
-    const theme = COURSE_THEMES[key];
-    const preset = QUALITY_PRESETS[this.quality];
-    if (!this.envRenderTarget && !this.skyTexture) {
-      this.scene.background = new this.THREE.Color(theme.sky);
-    }
-    this.scene.fog = new this.THREE.Fog(theme.fog, preset.fogNear, preset.fogFar);
-
-    if (this.groundMat) {
-      if (this.groundMaps.color) {
-        this.groundMat.color.setHex(0xffffff);
-      } else {
-        this.groundMat.color.setHex(theme.ground);
-      }
-    }
-    if (this.ambientLight) this.ambientLight.intensity = theme.ambientIntensity;
-    if (this.sunLight) this.sunLight.color.setHex(theme.sunColor);
-
-    this._rebuildScenery();
-  }
-
-  setQuality(quality = "medium") {
-    if (!QUALITY_PRESETS[quality] || quality === this.quality) return;
-    this.quality = quality;
-    if (!this.renderer || !this.scene) return;
-
-    const preset = QUALITY_PRESETS[quality];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxPixelRatio));
-    this.renderer.shadowMap.enabled = preset.shadows;
-
-    const theme = COURSE_THEMES[this.themeKey] || COURSE_THEMES.mix;
-    this.scene.fog = new this.THREE.Fog(theme.fog, preset.fogNear, preset.fogFar);
-
-    for (const tex of Object.values(this.groundMaps)) {
-      if (tex) this._configureRepeatTexture(tex, tex === this.groundMaps.color);
-    }
-
-    this._rebuildScenery();
-    this._buildConfettiPool();
-  }
-
-  setIdleMode() {
-    this.mode = "idle";
-    this.speedMultiplier = 0.65;
-    this.progress = 0;
-    this.shakeIntensity = 0;
-    if (this.gateGroup) this.gateGroup.visible = false;
-    if (this.particleGroup) this.particleGroup.visible = false;
-    this._resetCartTransform();
-  }
-
-  setupQuestion(leftOption, rightOption, { speedMultiplier = 1 } = {}) {
-    this.mode = "question";
-    this.progress = 0;
-    this.speedMultiplier = speedMultiplier;
-    this.shakeIntensity = 0;
-    this._resetCartTransform();
-
-    if (this.particleGroup) this.particleGroup.visible = false;
-    if (this.gateGroup) {
-      this.gateGroup.visible = true;
-      this.gateGroup.position.z = -74;
-    }
-
-    this._applyBoardOption("left", leftOption);
-    this._applyBoardOption("right", rightOption);
-    this.setSelectedSide(this.selectedSide);
-  }
-
-  setSelectedSide(side) {
-    this.selectedSide = side === "right" ? "right" : "left";
-    if (this.leftFrameMat && this.rightFrameMat) {
-      this.leftFrameMat.emissive.setHex(this.selectedSide === "left" ? 0x0288d1 : 0x000000);
-      this.rightFrameMat.emissive.setHex(this.selectedSide === "right" ? 0xd84315 : 0x000000);
-    }
-  }
-
-  setTiltInput(normalizedTilt) {
-    this.tiltInput = clamp(Number(normalizedTilt) || 0, -1, 1);
-  }
-
-  setQuestionProgress(ratio) {
-    this.progress = clamp(Number(ratio) || 0, 0, 1);
-  }
-
-  playResolution({ isCorrect, chosenSide }) {
-    return new Promise((resolve) => {
-      if (!this.scene) {
-        setTimeout(resolve, 450);
-        return;
-      }
-      this.resolveSide = chosenSide === "right" ? "right" : "left";
-      this.resolveTimer = 0;
-      this.resolveDuration = isCorrect ? 0.95 : 1.15;
-      this.resolveCallback = resolve;
-
-      if (isCorrect) {
-        this.mode = "resolve_correct";
-        this._spawnConfetti(this.resolveSide === "left" ? -3.2 : 3.2);
-      } else {
-        this.mode = "resolve_wrong";
-        this.shakeIntensity = 0.55;
-      }
+    [-0.68, 0.68].forEach(function (sx) {
+      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 1.5), bodyMat);
+      sideRail.position.set(sx, 0.25, 0);
+      cartGroup.add(sideRail);
     });
   }
 
-  _resetCartTransform() {
-    if (!this.cartGroup) return;
-    this.cartGroup.position.set(0, 0.25, 1.5);
-    this.cartGroup.rotation.set(0, 0, 0);
+  /* ----------------------------------------------------------------------
+     ポイント切替時の火花パーティクルシステム
+     ---------------------------------------------------------------------- */
+  const SPARK_MAX = 90;
+  let sparkVelocities = [];
+  let sparkAges = [];
+
+  function buildSparkParticles() {
+    const positions = new Float32Array(SPARK_MAX * 3);
+    sparkVelocities = new Array(SPARK_MAX);
+    sparkAges = new Array(SPARK_MAX);
+
+    for (let i = 0; i < SPARK_MAX; i++) {
+      positions[i * 3] = 0;
+      positions[i * 3 + 1] = -50;
+      positions[i * 3 + 2] = 0;
+      sparkVelocities[i] = new THREE.Vector3();
+      sparkAges[i] = 999;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+
+    const mat = new THREE.PointsMaterial({
+      color: 0xffd54f,
+      size: 0.18,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    sparkSystem = new THREE.Points(geo, mat);
+    scene.add(sparkSystem);
   }
 
-  // =========================================================================
-  // 看板テクスチャ描画
-  // =========================================================================
+  function triggerSparkBurst(side) {
+    if (!sparkSystem) return;
+    const posAttr = sparkSystem.geometry.attributes.position;
+    const spawnX = side === "right" ? 1.35 : -1.35;
+    const count = currentQuality === "low" ? 28 : currentQuality === "medium" ? 55 : SPARK_MAX;
 
-  _applyBoardOption(side, option) {
-    const mesh = side === "left" ? this.leftBoardMesh : this.rightBoardMesh;
-    if (!mesh || !this.THREE) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 320;
-    this._drawBoardCanvas(canvas, option, null, side);
-    this._setBoardTexture(side, canvas);
-
-    if (option?.type === "flag" && option.flagUrl) {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        if (this.disposed) return;
-        this._drawBoardCanvas(canvas, option, img, side);
-        const tex = side === "left" ? this.leftBoardTexture : this.rightBoardTexture;
-        if (tex) tex.needsUpdate = true;
-      };
-      img.src = option.flagUrl;
-    }
-  }
-
-  _setBoardTexture(side, canvas) {
-    const THREE = this.THREE;
-    const mesh = side === "left" ? this.leftBoardMesh : this.rightBoardMesh;
-    if (!mesh) return;
-
-    const prevTex = side === "left" ? this.leftBoardTexture : this.rightBoardTexture;
-    if (prevTex) prevTex.dispose();
-
-    const tex = new THREE.CanvasTexture(canvas);
-    if (THREE.SRGBColorSpace) {
-      tex.colorSpace = THREE.SRGBColorSpace;
-    }
-    mesh.material.map = tex;
-    mesh.material.needsUpdate = true;
-
-    if (side === "left") {
-      this.leftBoardTexture = tex;
-    } else {
-      this.rightBoardTexture = tex;
-    }
-  }
-
-  _drawBoardCanvas(canvas, option, img, side) {
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.fillStyle = side === "left" ? "#0288d1" : "#f4511e";
-    ctx.fillRect(0, 0, w, 44);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = 'bold 24px "Meiryo", "メイリオ", sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(side === "left" ? "◀ ひだりルート" : "みぎルート ▶", w / 2, 23);
-
-    if (option?.type === "flag") {
-      if (img) {
-        const areaX = 36;
-        const areaY = 62;
-        const areaW = w - 72;
-        const areaH = h - 84;
-        const scale = Math.min(areaW / img.width, areaH / img.height);
-        const drawW = img.width * scale;
-        const drawH = img.height * scale;
-        const drawX = areaX + (areaW - drawW) / 2;
-        const drawY = areaY + (areaH - drawH) / 2;
-
-        ctx.save();
-        ctx.shadowColor = "rgba(0,0,0,0.22)";
-        ctx.shadowBlur = 12;
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
-        ctx.restore();
-
-        ctx.strokeStyle = "rgba(0,0,0,0.18)";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(drawX, drawY, drawW, drawH);
-      } else {
-        ctx.fillStyle = "#64748b";
-        ctx.font = 'bold 34px "Meiryo", "メイリオ", sans-serif';
-        ctx.fillText((option.code || "FLAG").toUpperCase(), w / 2, h / 2 + 16);
-      }
-    } else {
-      const text = String(option?.label || "");
-      ctx.fillStyle = "#0f172a";
-      const fontSize = text.length > 10 ? 36 : text.length > 7 ? 44 : 54;
-      ctx.font = `900 ${fontSize}px "Meiryo", "メイリオ", sans-serif`;
-
-      if (text.length > 9) {
-        const mid = Math.ceil(text.length / 2);
-        ctx.fillText(text.slice(0, mid), w / 2, h / 2 - 8);
-        ctx.fillText(text.slice(mid), w / 2, h / 2 + fontSize + 2);
-      } else {
-        ctx.fillText(text, w / 2, h / 2 + 18);
-      }
-    }
-  }
-
-  // =========================================================================
-  // アニメーションループ
-  // =========================================================================
-
-  start() {
-    if (this.rafId || !this.renderer) return;
-    this.lastTime = performance.now();
-    this.rafId = requestAnimationFrame(this._animate);
-  }
-
-  stop() {
-    if (this.rafId) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-  }
-
-  _animate(now) {
-    if (this.disposed) return;
-    this.rafId = requestAnimationFrame(this._animate);
-
-    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
-    this.lastTime = now;
-
-    this._updateWorld(dt, now * 0.001);
-    this.renderer.render(this.scene, this.camera);
-  }
-
-  _updateWorld(dt, elapsedSec) {
-    const speed = this.baseSpeed * this.speedMultiplier;
-
-    const scrollDelta = (this.mode === "resolve_wrong" ? speed * 0.25 : speed) * dt;
-    this.trackScroll += scrollDelta;
-
-    for (const tie of this.ties) {
-      tie.position.z += scrollDelta;
-      if (tie.position.z > 16) {
-        tie.position.z -= 42 * 3.0;
-      }
-    }
-
-    for (const prop of this.sceneryItems) {
-      prop.position.z += scrollDelta;
-      if (prop.position.z > 18) {
-        prop.position.z -= 125;
-      }
-    }
-
-    for (const wheel of this.cartWheels) {
-      wheel.rotation.x -= scrollDelta * 1.1;
-    }
-
-    // 地面＆線路バラストも枕木と同じ速度でスクロール
-    const repeat = QUALITY_PRESETS[this.quality]?.texRepeat || 32;
-    const uvScroll = scrollDelta * (repeat / 260);
-    if (this.groundMaps.color) this.groundMaps.color.offset.y -= uvScroll;
-    if (this.groundMaps.roughness) this.groundMaps.roughness.offset.y -= uvScroll;
-    if (this.groundMaps.normal) this.groundMaps.normal.offset.y -= uvScroll;
-
-    const bedUvScroll = scrollDelta * (55 / 150);
-    if (this.bedMaps?.color) this.bedMaps.color.offset.y -= bedUvScroll;
-    if (this.bedMaps?.roughness) this.bedMaps.roughness.offset.y -= bedUvScroll;
-    if (this.bedMaps?.normal) this.bedMaps.normal.offset.y -= bedUvScroll;
-
-    if (this.mode === "idle") {
-      const sway = Math.sin(elapsedSec * 1.4) * 0.3;
-      this.cartGroup.position.x = lerp(this.cartGroup.position.x, sway, dt * 3);
-      this.cartGroup.position.y = 0.25 + Math.sin(elapsedSec * 14) * 0.025;
-      this.cartGroup.rotation.z = -sway * 0.14;
-
-      this.camera.position.x = lerp(this.camera.position.x, sway * 0.6, dt * 2.5);
-      this.camera.position.y = lerp(this.camera.position.y, 3.6, dt * 2.5);
-      this.camera.position.z = lerp(this.camera.position.z, 7.6, dt * 2.5);
-      this.camera.rotation.z = lerp(this.camera.rotation.z, 0, dt * 3);
-      this.camera.lookAt(0, 1.5, -14);
-    } else if (this.mode === "question") {
-      const targetX = this.selectedSide === "left" ? -1.45 : 1.45;
-      this.cartGroup.position.x = lerp(this.cartGroup.position.x, targetX, dt * 7.5);
-      this.cartGroup.position.y = 0.25 + Math.sin(elapsedSec * 24) * 0.032;
-
-      const targetRoll = (this.selectedSide === "left" ? 0.13 : -0.13) - this.tiltInput * 0.08;
-      this.cartGroup.rotation.z = lerp(this.cartGroup.rotation.z, targetRoll, dt * 8);
-      this.cartGroup.rotation.y = lerp(
-        this.cartGroup.rotation.y,
-        this.selectedSide === "left" ? 0.08 : -0.08,
-        dt * 7
+    for (let i = 0; i < count; i++) {
+      posAttr.setXYZ(i, spawnX + (Math.random() - 0.5) * 0.7, 0.22, 2.8 + (Math.random() - 0.5) * 0.8);
+      sparkVelocities[i].set(
+        (Math.random() - 0.5) * 5.2,
+        1.8 + Math.random() * 4.2,
+        2.0 + Math.random() * 4.5
       );
+      sparkAges[i] = 0;
+    }
+    posAttr.needsUpdate = true;
+  }
 
-      if (this.gateGroup) {
-        const targetGateZ = lerp(-72, -13.5, this.progress);
-        this.gateGroup.position.z = lerp(this.gateGroup.position.z, targetGateZ, dt * 8);
+  /* ----------------------------------------------------------------------
+     風になびく3D国旗の頂点アニメーション更新
+     ---------------------------------------------------------------------- */
+  function updateFlagClothWave(mesh, basePositions, timeSec, phaseOffset) {
+    if (!mesh || !mesh.visible || !basePositions) return;
+    const posAttr = mesh.geometry.attributes.position;
+    const arr = posAttr.array;
+
+    for (let i = 0; i < arr.length; i += 3) {
+      const bx = basePositions[i];
+      const by = basePositions[i + 1];
+      /* 左端（旗竿側 bx = -1.65）を固定し、右端に向かって大きく波打たせる */
+      const pinFactor = Math.max(0, (bx + 1.65) / 3.3);
+      const wave1 = Math.sin(bx * 2.6 - timeSec * 6.5 + phaseOffset) * 0.16;
+      const wave2 = Math.cos(by * 3.1 - timeSec * 4.8 + phaseOffset) * 0.06;
+      arr[i + 2] = (wave1 + wave2) * pinFactor;
+    }
+    posAttr.needsUpdate = true;
+    if (currentQuality !== "low") {
+      mesh.geometry.computeVertexNormals();
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     外部制御APIメソッド群
+     ---------------------------------------------------------------------- */
+  function setQuality(quality) {
+    currentQuality = quality === "high" || quality === "low" ? quality : "medium";
+    if (!renderer) return;
+
+    const maxDpr = currentQuality === "high" ? 2.0 : currentQuality === "medium" ? 1.5 : 1.0;
+    renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, maxDpr));
+    renderer.setSize(global.innerWidth, global.innerHeight, false);
+
+    const enableShadow = currentQuality === "high";
+    renderer.shadowMap.enabled = enableShadow;
+    if (dirLight) {
+      dirLight.castShadow = enableShadow;
+    }
+  }
+
+  function setArea(areaIndex) {
+    const id = Math.max(1, Math.min(5, Number(areaIndex) || 1));
+    currentArea = id;
+    const cfg = AREA_CONFIGS[id];
+    if (!scene || !cfg) return;
+
+    scene.background = new THREE.Color(cfg.skyColor);
+    scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
+
+    if (ambientLight) {
+      ambientLight.color.setHex(cfg.ambientColor);
+      ambientLight.intensity = cfg.ambientIntensity;
+    }
+    if (dirLight) {
+      dirLight.color.setHex(cfg.dirColor);
+      dirLight.intensity = cfg.dirIntensity;
+    }
+    if (areaAccentLight) {
+      areaAccentLight.color.setHex(cfg.accentColor);
+    }
+    if (lavaPlane) {
+      lavaPlane.visible = cfg.hasLava;
+    }
+    if (starField) {
+      starField.visible = cfg.hasStars;
+    }
+
+    envPillars.forEach(function (pair) {
+      const roof = pair.getObjectByName("caveRoof");
+      if (roof) roof.visible = cfg.hasRoof;
+    });
+  }
+
+  function loadFlagTextureIntoMesh(mesh, url) {
+    if (!mesh || !textureLoader || !url) return;
+    textureLoader.load(
+      url,
+      function (tex) {
+        tex.encoding = THREE.sRGBEncoding;
+        mesh.material.map = tex;
+        mesh.material.needsUpdate = true;
+      },
+      undefined,
+      function () {
+        /* 読み込み失敗時もマテリアル色でフォールバック */
       }
+    );
+  }
 
-      this.camera.position.x = lerp(this.camera.position.x, targetX * 0.68, dt * 5);
-      this.camera.position.y = lerp(this.camera.position.y, 3.85, dt * 4);
-      this.camera.position.z = lerp(this.camera.position.z, 7.8, dt * 4);
-      this.camera.lookAt(this.cartGroup.position.x * 0.5, 2.0, -18);
-      this.camera.rotation.z = lerp(this.camera.rotation.z, -this.tiltInput * 0.06, dt * 6);
-    } else if (this.mode === "resolve_correct") {
-      this.resolveTimer += dt;
-      const t = clamp(this.resolveTimer / this.resolveDuration, 0, 1);
-      const dir = this.resolveSide === "left" ? -1 : 1;
+  function setQuestionVisuals(options) {
+    const opts = options || {};
+    const isReverse = opts.mode === "reverse";
 
-      const targetX = dir * 3.8;
-      this.cartGroup.position.x = lerp(this.cartGroup.position.x, targetX, dt * 9);
-      this.cartGroup.position.y = 0.25 + Math.sin(t * Math.PI) * 0.45;
-      this.cartGroup.rotation.z = lerp(this.cartGroup.rotation.z, -dir * 0.12, dt * 8);
+    if (leftFlagMesh && rightFlagMesh) {
+      leftFlagMesh.visible = isReverse;
+      rightFlagMesh.visible = isReverse;
+    }
 
-      if (this.gateGroup) {
-        this.gateGroup.position.z += 52 * dt;
-      }
+    if (leftSignMesh && rightSignMesh) {
+      /* 逆トロッコモードでは看板を上部へ少し上げて3D国旗と重ならないよう配置 */
+      leftSignMesh.position.y = isReverse ? 5.25 : 4.35;
+      rightSignMesh.position.y = isReverse ? 5.25 : 4.35;
+      leftSignMesh.scale.setScalar(isReverse ? 0.72 : 1.0);
+      rightSignMesh.scale.setScalar(isReverse ? 0.72 : 1.0);
+    }
 
-      this.camera.position.x = lerp(this.camera.position.x, targetX * 0.72, dt * 6);
-      this.camera.position.z = lerp(this.camera.position.z, 6.4, dt * 5);
-      this.camera.lookAt(targetX * 0.8, 2.1, -20);
+    if (isReverse) {
+      if (opts.leftFlagUrl) loadFlagTextureIntoMesh(leftFlagMesh, opts.leftFlagUrl);
+      if (opts.rightFlagUrl) loadFlagTextureIntoMesh(rightFlagMesh, opts.rightFlagUrl);
+    }
 
-      this._updateConfetti(dt);
+    updateSignSelection(opts.leftLabel || "ひだり", opts.rightLabel || "みぎ");
+  }
 
-      if (t >= 1 && this.resolveCallback) {
-        const cb = this.resolveCallback;
-        this.resolveCallback = null;
-        cb();
-      }
-    } else if (this.mode === "resolve_wrong") {
-      this.resolveTimer += dt;
-      const t = clamp(this.resolveTimer / this.resolveDuration, 0, 1);
-      const dir = this.resolveSide === "left" ? -1 : 1;
+  let cachedLeftLabel = "ひだり";
+  let cachedRightLabel = "みぎ";
 
-      this.cartGroup.position.x = lerp(this.cartGroup.position.x, dir * 4.4, dt * 7);
-      this.cartGroup.position.z -= 12 * dt;
-      this.cartGroup.position.y = 0.25 - Math.pow(t, 2) * 18;
-      this.cartGroup.rotation.x -= 4.2 * dt;
-      this.cartGroup.rotation.z += dir * 3.5 * dt;
+  function updateSignSelection(leftLabel, rightLabel) {
+    if (typeof leftLabel === "string") cachedLeftLabel = leftLabel;
+    if (typeof rightLabel === "string") cachedRightLabel = rightLabel;
 
-      if (this.gateGroup) {
-        this.gateGroup.position.z += 14 * dt;
-      }
-
-      const shake = this.shakeIntensity * (1 - easeOutCubic(t));
-      const sx = (Math.random() - 0.5) * shake;
-      const sy = (Math.random() - 0.5) * shake;
-      this.camera.position.x = dir * 2.2 + sx;
-      this.camera.position.y = 4.2 + sy;
-      this.camera.lookAt(
-        this.cartGroup.position.x,
-        Math.max(-6, this.cartGroup.position.y),
-        this.cartGroup.position.z - 6
+    if (leftSignCanvas && leftSignTex) {
+      drawSignCanvas(
+        leftSignCanvas,
+        leftSignTex,
+        cachedLeftLabel,
+        "ひだりルート",
+        "#38bdf8",
+        selectedSide === "left"
       );
+    }
+    if (rightSignCanvas && rightSignTex) {
+      drawSignCanvas(
+        rightSignCanvas,
+        rightSignTex,
+        cachedRightLabel,
+        "みぎルート",
+        "#fb923c",
+        selectedSide === "right"
+      );
+    }
+  }
 
-      if (t >= 1 && this.resolveCallback) {
-        const cb = this.resolveCallback;
-        this.resolveCallback = null;
-        cb();
+  function setSelectedSide(side, withSpark) {
+    const nextSide = side === "right" ? "right" : "left";
+    const changed = selectedSide !== nextSide;
+    selectedSide = nextSide;
+    targetX = selectedSide === "right" ? 1.35 : -1.35;
+    updateSignSelection();
+
+    if (changed && withSpark !== false) {
+      triggerSparkBurst(selectedSide);
+    }
+  }
+
+  function setRunningState(nextState) {
+    runningState = nextState || "running";
+    if (runningState === "falling") {
+      fallTimer = 0;
+    } else if (runningState === "detour") {
+      detourTimer = 0;
+    }
+  }
+
+  function resetPosition() {
+    runningState = "running";
+    fallTimer = 0;
+    detourTimer = 0;
+    shakeIntensity = 0;
+    currentX = selectedSide === "right" ? 1.35 : -1.35;
+    targetX = currentX;
+    currentRoll = 0;
+    if (camera) {
+      camera.position.set(currentX, 2.35, 6.2);
+      camera.rotation.set(0, 0, 0);
+      camera.lookAt(currentX * 0.45, 1.85, -14);
+    }
+    if (cartGroup) {
+      cartGroup.position.set(currentX, 0.45, 3.9);
+      cartGroup.rotation.set(0, 0, 0);
+    }
+  }
+
+  function handleResize() {
+    if (!renderer || !camera) return;
+    camera.aspect = global.innerWidth / global.innerHeight;
+    camera.updateProjectionMatrix();
+    setQuality(currentQuality);
+  }
+
+  /* ----------------------------------------------------------------------
+     メインアニメーションループ（60fpsターゲット）
+     ---------------------------------------------------------------------- */
+  function animate(now) {
+    animFrameId = global.requestAnimationFrame(animate);
+    if (!renderer || !scene || !camera) return;
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTimestamp) / 1000));
+    lastTimestamp = now;
+    elapsedTotal += dt;
+
+    /* 走行速度決定 */
+    let forwardSpeed = 14.0;
+    if (runningState === "idle") forwardSpeed = 6.5;
+    else if (runningState === "detour") forwardSpeed = 18.5;
+    else if (runningState === "falling") forwardSpeed = 5.0;
+    else if (runningState === "clear") forwardSpeed = 4.0;
+
+    /* レール＆環境支柱の無限スクロール */
+    const moveDz = forwardSpeed * dt;
+    for (let i = 0; i < trackSegments.length; i++) {
+      const seg = trackSegments[i];
+      seg.position.z += moveDz;
+      if (seg.position.z > 12) {
+        seg.position.z -= TRACK_SEGMENT_COUNT * TRACK_SEGMENT_LEN;
       }
     }
-  }
 
-  _updateConfetti(dt) {
-    if (!this.particleGroup || !this.particleGroup.visible) return;
-    for (const p of this.particles) {
-      p.vy -= 14 * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
-      p.mesh.rotation.x += p.vrx * dt;
-      p.mesh.rotation.y += p.vry * dt;
-    }
-  }
-
-  _handleResize() {
-    if (!this.renderer || !this.camera || !this.canvas) return;
-    const width = this.canvas.clientWidth || window.innerWidth;
-    const height = this.canvas.clientHeight || window.innerHeight;
-    if (!width || !height) return;
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height, false);
-  }
-
-  dispose() {
-    this.disposed = true;
-    this.stop();
-    window.removeEventListener("resize", this._handleResize);
-    if (this.leftBoardTexture) this.leftBoardTexture.dispose();
-    if (this.rightBoardTexture) this.rightBoardTexture.dispose();
-    if (this.envRenderTarget) this.envRenderTarget.dispose();
-    if (this.skyTexture) this.skyTexture.dispose();
-
-    for (const geo of this.rockGeometries) geo.dispose();
-    for (const geo of this.foliageGeometries) geo.dispose();
-    if (this.trunkGeometry) this.trunkGeometry.dispose();
-    if (this.shadowBlobGeometry) this.shadowBlobGeometry.dispose();
-
-    const mapGroups = [
-      this.groundMaps,
-      this.rockMaps,
-      this.barkMaps,
-      this.foliageMaps,
-      this.bedMaps
-    ];
-    for (const group of mapGroups) {
-      if (!group) continue;
-      for (const tex of Object.values(group)) {
-        if (tex) tex.dispose();
+    for (let j = 0; j < envPillars.length; j++) {
+      const p = envPillars[j];
+      p.position.z += moveDz;
+      if (p.position.z > 12) {
+        p.position.z -= 18 * 5.0;
       }
     }
-    if (this.renderer) {
-      this.renderer.dispose();
+
+    if (starField && starField.visible) {
+      starField.rotation.z += dt * 0.025;
     }
+
+    /* 左右ルート切替のスムーズ補間と車体・カメラロール */
+    const prevX = currentX;
+    currentX += (targetX - currentX) * Math.min(1, dt * 11.0);
+    const lateralVel = (currentX - prevX) / dt;
+    const targetRoll = -lateralVel * 0.045;
+    currentRoll += (targetRoll - currentRoll) * Math.min(1, dt * 10.0);
+
+    /* 揺れ・落下・迂回演出 */
+    let camY = 2.35;
+    let camZ = 6.2;
+    let extraShakeX = 0;
+    let extraShakeY = 0;
+
+    if (runningState === "detour") {
+      detourTimer += dt;
+      extraShakeX = Math.sin(elapsedTotal * 58) * 0.14;
+      extraShakeY = Math.cos(elapsedTotal * 72) * 0.12;
+      currentRoll += Math.sin(elapsedTotal * 26) * 0.04;
+    } else if (runningState === "running") {
+      extraShakeY = Math.sin(elapsedTotal * 28) * 0.018;
+    }
+
+    if (runningState === "falling") {
+      fallTimer += dt;
+      if (fallTimer < 0.45) {
+        /* レールが途切れた瞬間の無重力浮遊 */
+        camY = 2.35 + Math.sin((fallTimer / 0.45) * Math.PI) * 0.42;
+        currentRoll += dt * 0.45;
+      } else {
+        /* 谷底へ急降下 */
+        const dropT = fallTimer - 0.45;
+        camY = 2.35 - dropT * dropT * 14.5;
+        currentRoll += dt * 1.4;
+      }
+    }
+
+    if (cartGroup) {
+      cartGroup.position.set(currentX + extraShakeX * 0.6, camY - 1.9 + extraShakeY, 3.9);
+      cartGroup.rotation.z = currentRoll * 1.3;
+      if (runningState === "falling" && fallTimer >= 0.45) {
+        cartGroup.rotation.x = -(fallTimer - 0.45) * 1.1;
+      } else {
+        cartGroup.rotation.x = 0;
+      }
+    }
+
+    camera.position.set(currentX + extraShakeX, camY + extraShakeY, camZ);
+    camera.lookAt(currentX * 0.45, camY - 0.5, -14);
+    camera.rotation.z += currentRoll;
+
+    if (headlampLight) {
+      headlampLight.position.set(currentX, camY, 4.2);
+      headlampLight.target.position.set(currentX * 0.6, camY - 0.8, -18);
+    }
+
+    /* 風になびく3D国旗アニメーション更新 */
+    updateFlagClothWave(leftFlagMesh, leftFlagBasePos, elapsedTotal, 0.0);
+    updateFlagClothWave(rightFlagMesh, rightFlagBasePos, elapsedTotal, 1.4);
+
+    /* 火花パーティクル更新 */
+    if (sparkSystem) {
+      const posAttr = sparkSystem.geometry.attributes.position;
+      let anyUpdated = false;
+      for (let k = 0; k < SPARK_MAX; k++) {
+        if (sparkAges[k] < 0.55) {
+          sparkAges[k] += dt;
+          sparkVelocities[k].y -= 13.5 * dt;
+          const nx = posAttr.getX(k) + sparkVelocities[k].x * dt;
+          const ny = posAttr.getY(k) + sparkVelocities[k].y * dt;
+          const nz = posAttr.getZ(k) + sparkVelocities[k].z * dt;
+          posAttr.setXYZ(k, nx, sparkAges[k] >= 0.55 ? -50 : ny, nz);
+          anyUpdated = true;
+        }
+      }
+      if (anyUpdated) {
+        posAttr.needsUpdate = true;
+      }
+    }
+
+    renderer.render(scene, camera);
   }
-}
+
+  global.TroccoScene3D = {
+    init: init,
+    setQuality: setQuality,
+    setArea: setArea,
+    setQuestionVisuals: setQuestionVisuals,
+    setSelectedSide: setSelectedSide,
+    setRunningState: setRunningState,
+    triggerSparkBurst: triggerSparkBurst,
+    resetPosition: resetPosition
+  };
+})(window);
