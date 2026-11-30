@@ -1,57 +1,45 @@
-/**
- * js/audio.js
- * トロッコアドベンチャー：ワールドフラッグ197
- * Web Audio API 効果音・トロッコ走行音・ジングル合成エンジン（完全オフライン）
- */
+/* ==========================================================================
+   js/audio.js
+   トロッコアドベンチャー：ワールドフラッグ197
+   外部音源不要の Web Audio API サウンドエンジン
+   （走行音ループ・ポイント切替ガチャン音・残り3秒警告・ブブー音・落下無重力音）
+   ========================================================================== */
 
-class SoundManager {
-  constructor() {
-    this.ctx = null;
-    this.enabled = true;
-    this.rollingTimer = null;
-    this.rollingStep = 0;
-    this.rollingActive = false;
-    this.noiseBuffer = null;
-  }
+(function (global) {
+  "use strict";
 
-  /**
-   * ユーザー操作イベント内で呼び出し、AudioContextを確実にアクティブ化する
-   */
-  unlock() {
-    if (typeof window === "undefined") return;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+  const AudioCtx = global.AudioContext || global.webkitAudioContext;
 
-    if (!this.ctx) {
-      this.ctx = new AudioCtx();
-      this.noiseBuffer = this._createNoiseBuffer(this.ctx);
+  let ctx = null;
+  let masterGain = null;
+  let muted = false;
+
+  /* 走行音ループ管理用 */
+  let railRunning = false;
+  let railTimerId = null;
+  let railSpeed = 1.0;
+  let detourMode = false;
+  let beatStep = 0;
+  let noiseBuffer = null;
+
+  function ensureContext() {
+    if (!AudioCtx) return null;
+    if (!ctx) {
+      ctx = new AudioCtx();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : 0.7;
+      masterGain.connect(ctx.destination);
+      noiseBuffer = createWhiteNoiseBuffer(ctx, 1.5);
     }
-    if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(function () {});
     }
+    return ctx;
   }
 
-  setEnabled(enabled) {
-    this.enabled = Boolean(enabled);
-    if (!this.enabled) {
-      this.stopRolling();
-    }
-  }
-
-  isEnabled() {
-    return this.enabled;
-  }
-
-  _ensureReady() {
-    if (!this.enabled) return null;
-    this.unlock();
-    if (!this.ctx || this.ctx.state !== "running") return null;
-    return this.ctx;
-  }
-
-  _createNoiseBuffer(ctx) {
-    const length = ctx.sampleRate * 0.5;
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  function createWhiteNoiseBuffer(audioCtx, durationSec) {
+    const length = Math.floor(audioCtx.sampleRate * durationSec);
+    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) {
       data[i] = Math.random() * 2 - 1;
@@ -59,178 +47,381 @@ class SoundManager {
     return buffer;
   }
 
-  _playTone({
-    freq = 440,
-    endFreq = null,
-    duration = 0.12,
-    type = "triangle",
-    volume = 0.14,
-    delay = 0
-  }) {
-    const ctx = this._ensureReady();
-    if (!ctx) return;
-
-    const now = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+  function setMuted(nextMuted) {
+    muted = Boolean(nextMuted);
+    if (masterGain && ctx) {
+      masterGain.gain.setTargetAtTime(muted ? 0 : 0.7, ctx.currentTime, 0.02);
     }
+  }
 
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  function isMuted() {
+    return muted;
+  }
+
+  /* ----------------------------------------------------------------------
+     レールの継ぎ目音（1回分の「ガタン」または「ゴトン」）
+     ---------------------------------------------------------------------- */
+  function triggerRailClack(isHeavy, isDetour) {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+
+    /* 低音の車輪衝撃 */
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = isDetour ? "sawtooth" : "triangle";
+
+    const baseFreq = isDetour
+      ? 65 + Math.random() * 45
+      : isHeavy
+      ? 88
+      : 72;
+
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.085);
+
+    const peak = isDetour ? 0.24 : isHeavy ? 0.16 : 0.12;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(masterGain);
     osc.start(now);
-    osc.stop(now + duration + 0.02);
+    osc.stop(now + 0.1);
+
+    /* 金属レールの擦れノイズ */
+    if (noiseBuffer) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = isDetour ? 1100 + Math.random() * 600 : 1650;
+      filter.Q.value = 3.5;
+
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(isDetour ? 0.14 : 0.055, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+
+      src.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(masterGain);
+
+      const offset = Math.random() * 0.8;
+      src.start(now, offset, 0.08);
+    }
   }
 
-  _playNoiseBurst({ duration = 0.08, filterFreq = 800, volume = 0.08, delay = 0 }) {
-    const ctx = this._ensureReady();
-    if (!ctx || !this.noiseBuffer) return;
+  function scheduleNextRailTick() {
+    if (!railRunning) return;
 
-    const now = ctx.currentTime + delay;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
+    /* ガタン・ゴトン（2連拍）のリズムを作る */
+    const isFirstOfPair = beatStep % 2 === 0;
+    triggerRailClack(isFirstOfPair, detourMode);
+    beatStep++;
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(filterFreq, now);
-    filter.Q.setValueAtTime(1.4, now);
+    const speedFactor = Math.max(0.5, Math.min(2.2, railSpeed));
+    let delayMs = isFirstOfPair ? 125 : 320;
+    if (detourMode) {
+      delayMs = 85 + Math.random() * 75;
+    } else {
+      delayMs = delayMs / speedFactor;
+    }
 
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    src.start(now);
-    src.stop(now + duration + 0.02);
+    railTimerId = global.setTimeout(scheduleNextRailTick, delayMs);
   }
 
-  // =========================================================================
-  // ゲーム効果音
-  // =========================================================================
-
-  /** UIタップ音 */
-  playButton() {
-    this._playTone({ freq: 620, endFreq: 760, duration: 0.07, type: "sine", volume: 0.09 });
+  function startRailLoop() {
+    ensureContext();
+    if (railRunning) return;
+    railRunning = true;
+    beatStep = 0;
+    scheduleNextRailTick();
   }
 
-  /** 左右レール切替（カチャン音） */
-  playSwitch(side = "left") {
-    const base = side === "left" ? 320 : 380;
-    this._playNoiseBurst({ duration: 0.055, filterFreq: 1400, volume: 0.09 });
-    this._playTone({ freq: base, endFreq: base * 1.45, duration: 0.075, type: "triangle", volume: 0.13 });
+  function stopRailLoop() {
+    railRunning = false;
+    if (railTimerId !== null) {
+      global.clearTimeout(railTimerId);
+      railTimerId = null;
+    }
   }
 
-  /** 残り時間カウントダウン */
-  playTick(isUrgent = false) {
-    this._playTone({
-      freq: isUrgent ? 980 : 660,
-      duration: isUrgent ? 0.08 : 0.05,
-      type: isUrgent ? "square" : "sine",
-      volume: isUrgent ? 0.09 : 0.06
+  function setRailSpeed(speedRatio) {
+    railSpeed = Number(speedRatio) || 1.0;
+  }
+
+  function setDetourRattle(active) {
+    detourMode = Boolean(active);
+  }
+
+  /* ----------------------------------------------------------------------
+     ポイント切替時の「ガチャン！」音
+     ---------------------------------------------------------------------- */
+  function playSwitch() {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+
+    /* 1打目「ガ」＋2打目「チャン」 */
+    [0, 0.055].forEach(function (delay, idx) {
+      const t = now + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(idx === 0 ? 310 : 520, t);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 140 : 190, t + 0.07);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.24, t + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    });
+
+    /* 金属火花の高音ノイズ */
+    if (noiseBuffer) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 2800;
+
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(0.18, now + 0.04);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+      src.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(masterGain);
+      src.start(now + 0.04, 0.1, 0.13);
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     残り3秒カウントダウン警告音
+     ---------------------------------------------------------------------- */
+  function playTickWarning(secondsLeft) {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "sine";
+    const freq = secondsLeft <= 1 ? 1046.5 : 880;
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.25, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  /* ----------------------------------------------------------------------
+     正解音（ピンポン＋コンボ上昇）
+     ---------------------------------------------------------------------- */
+  function playCorrect(combo) {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+    const semitoneBoost = Math.min(7, Math.max(0, (Number(combo) || 1) - 1));
+    const ratio = Math.pow(2, semitoneBoost / 12);
+    const notes = [659.25 * ratio, 880 * ratio];
+
+    notes.forEach(function (freq, i) {
+      const t = now + i * 0.095;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.32, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.3);
     });
   }
 
-  /** 正解ゲート突破チャイム（コンボ数に応じて少しずつ上昇） */
-  playCorrect(combo = 1) {
-    const boost = Math.min(combo - 1, 10) * 18;
-    this._playTone({ freq: 523.25 + boost, duration: 0.12, type: "triangle", volume: 0.16, delay: 0 });
-    this._playTone({ freq: 659.25 + boost, duration: 0.14, type: "triangle", volume: 0.16, delay: 0.08 });
-    this._playTone({ freq: 783.99 + boost, duration: 0.24, type: "triangle", volume: 0.18, delay: 0.16 });
-    this._playTone({ freq: 1046.5 + boost, duration: 0.34, type: "sine", volume: 0.14, delay: 0.24 });
+  /* ----------------------------------------------------------------------
+     不正解警告音（ブブー）
+     ---------------------------------------------------------------------- */
+  function playWrong() {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+    [0, 0.16].forEach(function (delay) {
+      const t = now + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(145, t);
+      osc.frequency.linearRampToValueAtTime(125, t + 0.13);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.28, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
   }
 
-  /** 不正解・断崖落下音（ヒューン…ドスン） */
-  playWrong() {
-    this.stopRolling();
-    this._playTone({ freq: 520, endFreq: 110, duration: 0.68, type: "sawtooth", volume: 0.13, delay: 0 });
-    this._playTone({ freq: 390, endFreq: 85, duration: 0.65, type: "triangle", volume: 0.12, delay: 0.05 });
-    // 着地衝撃音
-    this._playNoiseBurst({ duration: 0.24, filterFreq: 260, volume: 0.2, delay: 0.64 });
-    this._playTone({ freq: 120, endFreq: 42, duration: 0.28, type: "sine", volume: 0.2, delay: 0.64 });
+  /* ----------------------------------------------------------------------
+     初級ライフ減少時の衝撃＆火花音
+     ---------------------------------------------------------------------- */
+  function playLifeLost() {
+    playWrong();
+    playSwitch();
   }
 
-  /** コース完全制覇ファンファーレ */
-  playClear() {
-    this.stopRolling();
-    const notes = [
-      { freq: 523.25, delay: 0.0, dur: 0.14 },
-      { freq: 659.25, delay: 0.11, dur: 0.14 },
-      { freq: 783.99, delay: 0.22, dur: 0.14 },
-      { freq: 1046.5, delay: 0.34, dur: 0.28 },
-      { freq: 783.99, delay: 0.56, dur: 0.12 },
-      { freq: 1046.5, delay: 0.68, dur: 0.45 }
+  /* ----------------------------------------------------------------------
+     落下時の無重力演出音（ピッチ降下＋風切り音）
+     ---------------------------------------------------------------------- */
+  function playFall() {
+    stopRailLoop();
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+
+    /* 無重力降下のトーン */
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 1.35);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.3, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 1.5);
+
+    /* 谷底へ落ちる風切りノイズ */
+    if (noiseBuffer) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(900, now);
+      bp.frequency.exponentialRampToValueAtTime(260, now + 1.4);
+      bp.Q.value = 2.0;
+
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(0.01, now);
+      nGain.gain.linearRampToValueAtTime(0.22, now + 0.25);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+      src.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(masterGain);
+      src.start(now, 0, 1.5);
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     10問制覇・クリアファンファーレ
+     ---------------------------------------------------------------------- */
+  function playClearFanfare() {
+    stopRailLoop();
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+    const melody = [
+      { freq: 523.25, time: 0.0, dur: 0.14 },
+      { freq: 659.25, time: 0.14, dur: 0.14 },
+      { freq: 783.99, time: 0.28, dur: 0.14 },
+      { freq: 1046.5, time: 0.44, dur: 0.55 }
     ];
-    for (const n of notes) {
-      this._playTone({ freq: n.freq, duration: n.dur, type: "triangle", volume: 0.16, delay: n.delay });
-    }
-  }
 
-  /** パスポートスタンプ押印音 */
-  playStamp() {
-    this._playNoiseBurst({ duration: 0.06, filterFreq: 600, volume: 0.14, delay: 0 });
-    this._playTone({ freq: 210, endFreq: 110, duration: 0.09, type: "sine", volume: 0.16, delay: 0 });
-    this._playTone({ freq: 880, duration: 0.14, type: "sine", volume: 0.11, delay: 0.08 });
-  }
+    melody.forEach(function (n) {
+      const t = now + n.time;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(n.freq, t);
 
-  /** お土産ゲットのキラキラ音 */
-  playSouvenir() {
-    const arp = [659.25, 783.99, 987.77, 1318.51, 1567.98];
-    arp.forEach((f, idx) => {
-      this._playTone({
-        freq: f,
-        duration: 0.2,
-        type: "sine",
-        volume: 0.12,
-        delay: idx * 0.065
-      });
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.32, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + n.dur);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + n.dur + 0.03);
     });
   }
 
-  // =========================================================================
-  // トロッコ走行ループ音（ガタン・ゴトン）
-  // =========================================================================
+  /* ----------------------------------------------------------------------
+     UI操作クリック音
+     ---------------------------------------------------------------------- */
+  function playClick() {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
 
-  startRolling(speedFactor = 1) {
-    if (!this.enabled) return;
-    this.stopRolling();
-    this.rollingActive = true;
-    this.rollingStep = 0;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(740, now);
 
-    const intervalMs = Math.max(150, Math.round(280 / Math.max(0.6, speedFactor)));
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
 
-    const tick = () => {
-      if (!this.rollingActive || !this.enabled) return;
-      const pattern = this.rollingStep % 4;
-      if (pattern === 0 || pattern === 1) {
-        const freq = pattern === 0 ? 520 : 660;
-        this._playNoiseBurst({ duration: 0.045, filterFreq: freq, volume: 0.042 });
-        this._playTone({ freq: pattern === 0 ? 95 : 112, endFreq: 68, duration: 0.05, type: "triangle", volume: 0.045 });
-      }
-      this.rollingStep += 1;
-    };
-
-    tick();
-    this.rollingTimer = window.setInterval(tick, intervalMs);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.05);
   }
 
-  stopRolling() {
-    this.rollingActive = false;
-    if (this.rollingTimer) {
-      clearInterval(this.rollingTimer);
-      this.rollingTimer = null;
-    }
-  }
-}
-
-export const AudioEngine = new SoundManager();
+  global.TroccoAudio = {
+    unlock: ensureContext,
+    setMuted: setMuted,
+    isMuted: isMuted,
+    startRailLoop: startRailLoop,
+    stopRailLoop: stopRailLoop,
+    setRailSpeed: setRailSpeed,
+    setDetourRattle: setDetourRattle,
+    playSwitch: playSwitch,
+    playTickWarning: playTickWarning,
+    playCorrect: playCorrect,
+    playWrong: playWrong,
+    playLifeLost: playLifeLost,
+    playFall: playFall,
+    playClearFanfare: playClearFanfare,
+    playClick: playClick
+  };
+})(window);
