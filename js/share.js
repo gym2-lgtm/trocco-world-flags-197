@@ -223,11 +223,11 @@
 
     const fallRec = session.fellOut && session.fallRecord ? session.fallRecord : null;
 
-    /* Canvasで壊れないようPNG版URLに変換して並列プリロード */
+    /* Canvasで壊れないようPNG版URLに変換（キャッシュによるCORSエラーも防止） */
     function toPngUrl(country) {
-      if (!country) return "";
-      if (country.flagPngUrl) return country.flagPngUrl;
-      return "https://flagcdn.com/w320/" + country.code + ".png";
+      if (!country || !country.code) return "";
+      const base = country.flagPngUrl || ("https://flagcdn.com/w320/" + country.code + ".png");
+      return base + (base.indexOf("?") === -1 ? "?cors=1" : "&cors=1");
     }
 
     const [avatarImg, souvenirFlagImg, correctFlagImg, wrongFlagImg] = await Promise.all([
@@ -570,7 +570,15 @@
     if (!modal) return;
     modal.hidden = false;
 
-    const generated = await generateShareCard(params);
+    let generated = { dataUrl: "", shareText: buildShareText(params) };
+    try {
+      generated = await generateShareCard(params);
+    } catch (err) {
+      console.error("[Share] 戦績カード生成エラー:", err);
+      if (typeof onNotify === "function") {
+        onNotify("カード画像の生成中にエラーが発生しました。");
+      }
+    }
 
     if (previewImg && generated.dataUrl) {
       previewImg.src = generated.dataUrl;
