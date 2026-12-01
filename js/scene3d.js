@@ -848,17 +848,16 @@
   }
 
   function setSelectedSide(side, withSpark) {
-    const nextSide = side === "right" ? "right" : "left";
+    const nextSide = side === "right" ? "right" : side === "left" ? "left" : "center";
     const changed = selectedSide !== nextSide;
     selectedSide = nextSide;
-    targetX = selectedSide === "right" ? 1.35 : -1.35;
+    targetX = selectedSide === "right" ? 1.35 : selectedSide === "left" ? -1.35 : 0;
     updateSignSelection();
 
-    if (changed && withSpark !== false) {
+    if (changed && withSpark !== false && selectedSide !== "center") {
       triggerSparkBurst(selectedSide);
     }
   }
-
   function setRunningState(nextState) {
     runningState = nextState || "running";
     if (runningState === "falling") {
