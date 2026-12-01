@@ -180,7 +180,7 @@
         "%）"
     );
 
-   if (!session.fellOut && souvenirCountry) {
+    if (!session.fellOut && souvenirCountry) {
       const rawSouvenir =
         souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
           ? souvenirCountry.souvenir.title
@@ -194,11 +194,12 @@
       );
     } else if (session.fellOut && session.fallRecord) {
       const fr = session.fallRecord;
+      const chosenName = fr.chosenCountry ? fr.chosenCountry.name : "時間切れ（未選択）";
       lines.push(
         "落下ポイント：正解「" +
           fr.target.name +
           "」 vs 選択「" +
-          fr.chosenCountry.name +
+          chosenName +
           "」"
       );
     }
@@ -234,7 +235,7 @@
       avatarCountry ? loadCorsImage(toPngUrl(avatarCountry)) : Promise.resolve(null),
       souvenirCountry ? loadCorsImage(toPngUrl(souvenirCountry)) : Promise.resolve(null),
       fallRec ? loadCorsImage(toPngUrl(fallRec.target)) : Promise.resolve(null),
-      fallRec ? loadCorsImage(toPngUrl(fallRec.chosenCountry)) : Promise.resolve(null)
+      fallRec && fallRec.chosenCountry ? loadCorsImage(toPngUrl(fallRec.chosenCountry)) : Promise.resolve(null)
     ]);
 
     const canvas = document.createElement("canvas");
@@ -275,23 +276,20 @@
 
     /* プレイヤーアイコン＆名前 */
     drawFlagBox(ctx, avatarImg, avatarCountry, 68, 158, 72, 48);
-    const rawSouvenirTitle =
-        souvenirCountry && souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
-          ? souvenirCountry.souvenir.title
-          : souvenirCountry
-          ? souvenirCountry.souvenir
-          : "";
-      ctx.fillStyle = "#0f172a";
-      drawFittedText(
-        ctx,
-        stripEmoji(rawSouvenirTitle),
-        892,
-        476,
-        444,
-        32,
-        20,
-        "bold"
-      );
+    ctx.fillStyle = "#0f172a";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    drawFittedText(
+      ctx,
+      stripEmoji(profile.name || "プレイヤー"),
+      154,
+      182,
+      420,
+      30,
+      20,
+      "bold"
+    );
+
     /* ステータスバッジ */
     const isClear = !session.fellOut;
     ctx.fillStyle = isClear ? "#15803d" : "#dc2626";
@@ -360,7 +358,16 @@
     ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
     fillRoundRect(ctx, 624, 132, 536, 496, 18);
 
-    /* 正解の国旗カード（国旗を少しコンパクトにして下のメモ欄を拡張） */
+    if (fallRec) {
+      /* 落下アウト時：正解の国旗 vs 選んだ国旗 */
+      ctx.fillStyle = "#b91c1c";
+      fillRoundRect(ctx, 650, 156, 484, 46, 10);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 22px " + FONT_STACK;
+      ctx.fillText("落下ポイント：国旗の比較チェック", 892, 179);
+
+      /* 正解の国旗カード（国旗を少しコンパクトにして下のメモ欄を拡張） */
       ctx.fillStyle = "#f0fdf4";
       fillRoundRect(ctx, 650, 216, 232, 214, 12);
       ctx.strokeStyle = "#15803d";
@@ -438,7 +445,7 @@
         16,
         "bold"
       );
-     drawTwoLineText(
+      drawTwoLineText(
         "選択の特徴：" + stripEmoji(chosen.flagTip),
         668,
         536,
@@ -476,10 +483,15 @@
         "bold"
       );
 
+      const rawSouvenirTitle =
+        souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
+          ? souvenirCountry.souvenir.title
+          : souvenirCountry.souvenir;
+
       ctx.fillStyle = "#0f172a";
       drawFittedText(
         ctx,
-        stripEmoji(souvenirCountry.souvenir),
+        stripEmoji(rawSouvenirTitle),
         892,
         476,
         444,
@@ -592,7 +604,7 @@
     const copyBtn = document.getElementById("btn-share-copy");
     const closeBtn = document.getElementById("btn-close-share");
 
-   if (!modal) return;
+    if (!modal) return;
     modal.hidden = false;
 
     let generated = { dataUrl: "", shareText: buildShareText(params) };
