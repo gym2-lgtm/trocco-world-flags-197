@@ -1332,6 +1332,19 @@
         if (ev.target === detailModal) detailModal.hidden = true;
       };
     }
+
+    const closeShareBtn = document.getElementById("btn-close-share");
+    const shareModal = document.getElementById("modal-share");
+    if (shareModal) {
+      if (closeShareBtn) {
+        closeShareBtn.onclick = function () {
+          shareModal.hidden = true;
+        };
+      }
+      shareModal.onclick = function (ev) {
+        if (ev.target === shareModal) shareModal.hidden = true;
+      };
+    }
   }
 
   function registerServiceWorker() {
