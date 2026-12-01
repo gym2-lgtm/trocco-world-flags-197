@@ -438,7 +438,7 @@
         16,
         "bold"
       );
-      drawTwoLineText(
+     drawTwoLineText(
         "選択の特徴：" + stripEmoji(chosen.flagTip),
         668,
         536,
