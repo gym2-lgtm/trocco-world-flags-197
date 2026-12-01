@@ -1134,3 +1134,71 @@ body[data-ruby-mode="all"] ruby rt {
   font-weight: bold;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+/* ==========================================================================
+   スマホ最適化：ピンチアウト防止 ＆ プレイ画面1画面固定（スクロールなし）
+   ========================================================================== */
+html,
+body {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#screen-play:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: env(safe-area-inset-top, 8px) 12px env(safe-area-inset-bottom, 12px);
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* 上部HUDをコンパクトに */
+#screen-play .play-hud {
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+/* 中央の問題・国旗プレートが画面をはみ出さないよう自動調整 */
+#screen-play .prompt-card,
+#screen-play .play-prompt {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 8px 12px;
+  margin: 4px auto;
+}
+
+#screen-play #prompt-flag-img {
+  max-height: 24dvh;
+  width: auto;
+  object-fit: contain;
+}
+
+/* 下部の左右ルートボタンを親指で押しやすく固定 */
+#screen-play .route-controls,
+#screen-play .route-buttons {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+#screen-play #btn-route-left,
+#screen-play #btn-route-right {
+  min-height: 64px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
