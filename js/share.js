@@ -567,7 +567,7 @@
     const copyBtn = document.getElementById("btn-share-copy");
     const closeBtn = document.getElementById("btn-close-share");
 
-    if (!modal) return;
+   if (!modal) return;
     modal.hidden = false;
 
     let generated = { dataUrl: "", shareText: buildShareText(params) };
