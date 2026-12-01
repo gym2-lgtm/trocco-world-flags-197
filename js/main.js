@@ -560,8 +560,22 @@
 
     const leftLabel = document.getElementById("route-left-label");
     const rightLabel = document.getElementById("route-right-label");
-    if (leftLabel) leftLabel.textContent = q.leftLabel;
-    if (rightLabel) rightLabel.textContent = q.rightLabel;
+    if (leftLabel) {
+      if (q.isReverse && q.leftFlagUrl) {
+        leftLabel.innerHTML =
+          '<img class="route-flag-preview" src="' + q.leftFlagUrl + '" alt="ひだりの国旗" />';
+      } else {
+        leftLabel.textContent = q.leftLabel;
+      }
+    }
+    if (rightLabel) {
+      if (q.isReverse && q.rightFlagUrl) {
+        rightLabel.innerHTML =
+          '<img class="route-flag-preview" src="' + q.rightFlagUrl + '" alt="みぎの国旗" />';
+      } else {
+        rightLabel.textContent = q.rightLabel;
+      }
+    }
 
     switchRouteSide("center", false);
     updateTimerDisplay();
