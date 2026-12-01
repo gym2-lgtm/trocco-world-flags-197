@@ -563,12 +563,12 @@
     if (leftLabel) leftLabel.textContent = q.leftLabel;
     if (rightLabel) rightLabel.textContent = q.rightLabel;
 
-    switchRouteSide(selectedSide, false);
+    switchRouteSide("center", false);
     updateTimerDisplay();
   }
 
   function switchRouteSide(side, playFx) {
-    const nextSide = side === "right" ? "right" : "left";
+    const nextSide = side === "right" ? "right" : side === "left" ? "left" : "center";
     const changed = selectedSide !== nextSide;
     selectedSide = nextSide;
 
@@ -654,6 +654,7 @@
     questionActive = false;
     transitionLocked = true;
 
+    const isTimeUpCenter = selectedSide === "center";
     const evalResult = global.TroccoQuiz.evaluateAnswer(activeSession, selectedSide);
     recordAnswerToActiveProfile(evalResult, activeSession);
 
@@ -683,7 +684,7 @@
       if (detourBanner) {
         detourBanner.hidden = false;
         detourBanner.textContent =
-          "ルート不正解（正解は「" +
+         (isTimeUpCenter ? "時間切れ！分岐の真ん中に衝突（正解は「" : "ルート不正解（正解は「") +
           evalResult.record.target.name +
           "」）｜ 仮設迂回レールを通過して本線へ合流します";
       }
