@@ -283,8 +283,8 @@
       .map(function (c) {
         const st = normalizeStampRecord(stampsMap[c.code]);
         const hasSouvenir = Boolean(st.souvenir || extraMap[c.code]);
-        const cleanSouvenir = stripEmoji(c.souvenir);
-
+        const rawSouvenir = c.souvenir && typeof c.souvenir === "object" ? c.souvenir.title : c.souvenir;
+        const cleanSouvenir = stripEmoji(rawSouvenir);
         if (hasSouvenir) {
           return (
             '<article class="souvenir-tile">' +
