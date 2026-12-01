@@ -180,12 +180,16 @@
         "%）"
     );
 
-    if (!session.fellOut && souvenirCountry) {
+   if (!session.fellOut && souvenirCountry) {
+      const rawSouvenir =
+        souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
+          ? souvenirCountry.souvenir.title
+          : souvenirCountry.souvenir;
       lines.push(
         "獲得お土産：" +
           souvenirCountry.name +
           "「" +
-          stripEmoji(souvenirCountry.souvenir) +
+          stripEmoji(rawSouvenir) +
           "」"
       );
     } else if (session.fellOut && session.fallRecord) {
@@ -265,20 +269,21 @@
 
     /* プレイヤーアイコン＆名前 */
     drawFlagBox(ctx, avatarImg, avatarCountry, 68, 158, 72, 48);
-    ctx.fillStyle = "#0f172a";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    drawFittedText(
-      ctx,
-      stripEmoji(profile.name || "プレイヤー"),
-      154,
-      182,
-      420,
-      30,
-      20,
-      "bold"
-    );
-
+    const rawSouvenirTitle =
+        souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
+          ? souvenirCountry.souvenir.title
+          : souvenirCountry.souvenir;
+      ctx.fillStyle = "#0f172a";
+      drawFittedText(
+        ctx,
+        stripEmoji(rawSouvenirTitle),
+        892,
+        476,
+        444,
+        32,
+        20,
+        "bold"
+      );
     /* ステータスバッジ */
     const isClear = !session.fellOut;
     ctx.fillStyle = isClear ? "#15803d" : "#dc2626";
