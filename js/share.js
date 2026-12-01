@@ -360,67 +360,90 @@
     ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
     fillRoundRect(ctx, 624, 132, 536, 496, 18);
 
-    if (fallRec) {
-      /* 落下アウト時：正解の国旗 vs 選んだ国旗 */
-      ctx.fillStyle = "#b91c1c";
-      fillRoundRect(ctx, 650, 156, 484, 46, 10);
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.font = "bold 22px " + FONT_STACK;
-      ctx.fillText("落下ポイント：国旗の比較チェック", 892, 179);
-
-      /* 正解の国旗カード */
+    /* 正解の国旗カード（国旗を少しコンパクトにして下のメモ欄を拡張） */
       ctx.fillStyle = "#f0fdf4";
-      fillRoundRect(ctx, 650, 222, 232, 260, 12);
+      fillRoundRect(ctx, 650, 216, 232, 214, 12);
       ctx.strokeStyle = "#15803d";
-      strokeRoundRect(ctx, 650, 222, 232, 260, 12, 3);
+      strokeRoundRect(ctx, 650, 216, 232, 214, 12, 3);
 
       ctx.fillStyle = "#15803d";
-      ctx.font = "bold 19px " + FONT_STACK;
-      ctx.fillText("正解のルート", 766, 250);
-      drawFlagBox(ctx, correctFlagImg, fallRec.target, 676, 272, 180, 120);
+      ctx.font = "bold 18px " + FONT_STACK;
+      ctx.fillText("正解のルート", 766, 238);
+      drawFlagBox(ctx, correctFlagImg, fallRec.target, 694, 256, 144, 96);
       ctx.fillStyle = "#0f172a";
-      drawFittedText(ctx, fallRec.target.name, 766, 422, 208, 22, 16, "bold");
+      drawFittedText(ctx, fallRec.target.name, 766, 378, 208, 21, 15, "bold");
       ctx.fillStyle = "#334155";
-      drawFittedText(ctx, fallRec.target.region, 766, 456, 208, 18, 16, "normal");
+      drawFittedText(ctx, fallRec.target.region, 766, 408, 208, 17, 14, "normal");
 
       /* 選んだ国旗カード */
+      const chosen = fallRec.chosenCountry || {
+        name: "時間切れ（未選択）",
+        region: "分岐の中央に衝突",
+        flagTip: "制限時間内に左右を選択できませんでした"
+      };
+
       ctx.fillStyle = "#fef2f2";
-      fillRoundRect(ctx, 902, 222, 232, 260, 12);
+      fillRoundRect(ctx, 902, 216, 232, 214, 12);
       ctx.strokeStyle = "#dc2626";
-      strokeRoundRect(ctx, 902, 222, 232, 260, 12, 3);
+      strokeRoundRect(ctx, 902, 216, 232, 214, 12, 3);
 
       ctx.fillStyle = "#dc2626";
-      ctx.font = "bold 19px " + FONT_STACK;
-      ctx.fillText("選んだルート", 1018, 250);
-      drawFlagBox(ctx, wrongFlagImg, fallRec.chosenCountry, 928, 272, 180, 120);
+      ctx.font = "bold 18px " + FONT_STACK;
+      ctx.fillText("選んだルート", 1018, 238);
+      drawFlagBox(ctx, wrongFlagImg, chosen, 946, 256, 144, 96);
       ctx.fillStyle = "#0f172a";
-      drawFittedText(ctx, fallRec.chosenCountry.name, 1018, 422, 208, 22, 16, "bold");
+      drawFittedText(ctx, chosen.name, 1018, 378, 208, 21, 15, "bold");
       ctx.fillStyle = "#334155";
-      drawFittedText(ctx, fallRec.chosenCountry.region, 1018, 456, 208, 18, 16, "normal");
+      drawFittedText(ctx, chosen.region, 1018, 408, 208, 17, 14, "normal");
 
-      /* 見分け方メモ */
+      /* 見分け方メモ（縦幅を広げ、長い文章は自動で2行に折り返し） */
+      function drawTwoLineText(text, x, y, maxWidth, lineHeight, fontSize, weight) {
+        const str = stripEmoji(text);
+        const fontWeight = weight || "normal";
+        ctx.font = fontWeight + " " + fontSize + "px " + FONT_STACK;
+
+        if (ctx.measureText(str).width <= maxWidth) {
+          ctx.fillText(str, x, y);
+          return;
+        }
+
+        let line1 = "";
+        let splitIdx = 0;
+        for (let i = 0; i < str.length; i++) {
+          const next = line1 + str[i];
+          if (ctx.measureText(next).width > maxWidth) {
+            break;
+          }
+          line1 = next;
+          splitIdx = i + 1;
+        }
+
+        const line2 = str.slice(splitIdx);
+        ctx.fillText(line1, x, y);
+        if (line2) {
+          drawFittedText(ctx, line2, x, y + lineHeight, maxWidth, fontSize, 12, fontWeight);
+        }
+      }
+
       ctx.fillStyle = "#fff1f2";
-      fillRoundRect(ctx, 650, 502, 484, 102, 12);
+      fillRoundRect(ctx, 650, 444, 484, 162, 12);
       ctx.fillStyle = "#881337";
       ctx.textAlign = "left";
-      drawFittedText(
-        ctx,
+      drawTwoLineText(
         "正解の特徴：" + stripEmoji(fallRec.target.flagTip),
         668,
-        536,
+        472,
         448,
-        19,
+        24,
         16,
         "bold"
       );
-      drawFittedText(
-        ctx,
-        "選択の特徴：" + stripEmoji(fallRec.chosenCountry.flagTip),
+      drawTwoLineText(
+        "選択の特徴：" + stripEmoji(chosen.flagTip),
         668,
-        574,
+        536,
         448,
-        19,
+        24,
         16,
         "normal"
       );
