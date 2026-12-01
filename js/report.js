@@ -518,11 +518,13 @@
         session.subtitle + " ｜ 最大連続正解：" + session.maxCombo + "問";
     }
 
-    /* クリア報酬お土産表示（絵文字なし） */
+   /* クリア報酬お土産表示（絵文字なし） */
     if (souvenirBox && souvenirTitle && souvenirDesc) {
       if (!session.fellOut && extra.souvenirCountry) {
         const sc = extra.souvenirCountry;
-        const cleanSouvenir = stripEmoji(sc.souvenir);
+        const rawSouvenir =
+          sc.souvenir && typeof sc.souvenir === "object" ? sc.souvenir.title : sc.souvenir;
+        const cleanSouvenir = stripEmoji(rawSouvenir);
         souvenirBox.hidden = false;
         souvenirTitle.textContent = sc.name + "のご当地お土産「" + cleanSouvenir + "」";
         souvenirDesc.textContent =
