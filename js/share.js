@@ -223,12 +223,18 @@
 
     const fallRec = session.fellOut && session.fallRecord ? session.fallRecord : null;
 
-    /* 必要な国旗画像を並列プリロード */
+    /* Canvasで壊れないようPNG版URLに変換して並列プリロード */
+    function toPngUrl(country) {
+      if (!country) return "";
+      if (country.flagPngUrl) return country.flagPngUrl;
+      return "https://flagcdn.com/w320/" + country.code + ".png";
+    }
+
     const [avatarImg, souvenirFlagImg, correctFlagImg, wrongFlagImg] = await Promise.all([
-      avatarCountry ? loadCorsImage(avatarCountry.flagPngUrl || avatarCountry.flagUrl) : Promise.resolve(null),
-      souvenirCountry ? loadCorsImage(souvenirCountry.flagPngUrl || souvenirCountry.flagUrl) : Promise.resolve(null),
-      fallRec ? loadCorsImage(fallRec.target.flagPngUrl || fallRec.target.flagUrl) : Promise.resolve(null),
-      fallRec ? loadCorsImage(fallRec.chosenCountry.flagPngUrl || fallRec.chosenCountry.flagUrl) : Promise.resolve(null)
+      avatarCountry ? loadCorsImage(toPngUrl(avatarCountry)) : Promise.resolve(null),
+      souvenirCountry ? loadCorsImage(toPngUrl(souvenirCountry)) : Promise.resolve(null),
+      fallRec ? loadCorsImage(toPngUrl(fallRec.target)) : Promise.resolve(null),
+      fallRec ? loadCorsImage(toPngUrl(fallRec.chosenCountry)) : Promise.resolve(null)
     ]);
 
     const canvas = document.createElement("canvas");
