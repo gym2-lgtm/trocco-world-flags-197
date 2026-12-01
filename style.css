@@ -1145,14 +1145,19 @@ body {
 
 #screen-play:not([hidden]) {
   position: fixed;
-  inset: 0;
-  height: 100dvh;
-  max-height: 100dvh;
+  top: 56px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(100dvh - 56px);
+  max-height: calc(100dvh - 56px);
+  min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: env(safe-area-inset-top, 8px) 12px env(safe-area-inset-bottom, 12px);
+  gap: 6px;
+  padding: 6px 10px calc(10px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
@@ -1160,45 +1165,91 @@ body {
 }
 
 /* 上部HUDをコンパクトに */
-#screen-play .play-hud {
+#screen-play .play-hud-top {
   flex-shrink: 0;
+  padding: 8px 10px;
+}
+
+#screen-play .hud-row {
   gap: 6px;
-  padding: 6px 10px;
+  margin-bottom: 6px;
 }
 
-/* 中央の問題・国旗プレートが画面をはみ出さないよう自動調整 */
-#screen-play .prompt-card,
-#screen-play .play-prompt {
-  flex: 1 1 auto;
+#screen-play .hud-badge {
+  font-size: 13px;
+  padding: 3px 8px;
+}
+
+#screen-play .hud-controls-row {
+  margin-top: 6px;
+}
+
+#screen-play .hud-mini-btn {
+  min-height: 30px;
+  font-size: 13px;
+  padding: 2px 10px;
+}
+
+/* 中央の問題・国旗プレートが画面を圧迫しないよう自動調整 */
+#screen-play .play-prompt-card {
+  flex: 0 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 8px 12px;
-  margin: 4px auto;
+  margin: 0 auto;
+  padding: 10px 12px;
 }
 
-#screen-play #prompt-flag-img {
-  max-height: 24dvh;
-  width: auto;
-  object-fit: contain;
+#screen-play .prompt-sub {
+  font-size: 14px;
+  margin-bottom: 6px;
 }
 
-/* 下部の左右ルートボタンを親指で押しやすく固定 */
-#screen-play .route-controls,
-#screen-play .route-buttons {
+#screen-play .prompt-flag-wrap {
+  width: min(170px, 46vw);
+  height: min(112px, 16dvh);
+  margin-bottom: 6px;
+}
+
+#screen-play .prompt-title {
+  font-size: clamp(18px, 5vw, 22px);
+}
+
+#screen-play .prompt-hint {
+  font-size: 13px;
+  padding: 4px 8px;
+  margin-top: 6px;
+}
+
+/* 下部の左右ルート選択ボタンを常に画面内に固定 */
+#screen-play .play-route-controls {
   flex-shrink: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  margin: 0 auto;
   gap: 10px;
-  padding-bottom: 4px;
 }
 
-#screen-play #btn-route-left,
-#screen-play #btn-route-right {
-  min-height: 64px;
+#screen-play .route-btn {
+  min-height: 76px;
+  padding: 8px 10px;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+}
+
+#screen-play .route-dir {
+  font-size: 12px;
+}
+
+#screen-play .route-label {
+  font-size: clamp(16px, 4.5vw, 20px);
+  line-height: 1.25;
+}
+
+/* 逆トロッコモード用：ボタン内の国旗画像 */
+.route-flag-preview {
+  width: min(120px, 34vw);
+  height: min(76px, 11dvh);
+  object-fit: cover;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  margin: 4px 0 2px;
 }
