@@ -794,28 +794,11 @@
   }
 
   function setQuestionVisuals(options) {
-    const opts = options || {};
-    const isReverse = opts.mode === "reverse";
-
-    if (leftFlagMesh && rightFlagMesh) {
-      leftFlagMesh.visible = isReverse;
-      rightFlagMesh.visible = isReverse;
-    }
-
-    if (leftSignMesh && rightSignMesh) {
-      /* 逆トロッコモードでは看板を上部へ少し上げて3D国旗と重ならないよう配置 */
-      leftSignMesh.position.y = isReverse ? 5.25 : 4.35;
-      rightSignMesh.position.y = isReverse ? 5.25 : 4.35;
-      leftSignMesh.scale.setScalar(isReverse ? 0.72 : 1.0);
-      rightSignMesh.scale.setScalar(isReverse ? 0.72 : 1.0);
-    }
-
-    if (isReverse) {
-      if (opts.leftFlagUrl) loadFlagTextureIntoMesh(leftFlagMesh, opts.leftFlagUrl);
-      if (opts.rightFlagUrl) loadFlagTextureIntoMesh(rightFlagMesh, opts.rightFlagUrl);
-    }
-
-    updateSignSelection(opts.leftLabel || "ひだり", opts.rightLabel || "みぎ");
+    /* 下部ボタンに国名・国旗を表示するため、奥の3D看板と3D国旗は非表示にする */
+    if (leftFlagMesh) leftFlagMesh.visible = false;
+    if (rightFlagMesh) rightFlagMesh.visible = false;
+    if (leftSignMesh) leftSignMesh.visible = false;
+    if (rightSignMesh) rightSignMesh.visible = false;
   }
 
   let cachedLeftLabel = "ひだり";
@@ -825,28 +808,11 @@
     if (typeof leftLabel === "string") cachedLeftLabel = leftLabel;
     if (typeof rightLabel === "string") cachedRightLabel = rightLabel;
 
-    if (leftSignCanvas && leftSignTex) {
-      drawSignCanvas(
-        leftSignCanvas,
-        leftSignTex,
-        cachedLeftLabel,
-        "ひだりルート",
-        "#38bdf8",
-        selectedSide === "left"
-      );
-    }
-    if (rightSignCanvas && rightSignTex) {
-      drawSignCanvas(
-        rightSignCanvas,
-        rightSignTex,
-        cachedRightLabel,
-        "みぎルート",
-        "#fb923c",
-        selectedSide === "right"
-      );
-    }
+    if (leftFlagMesh) leftFlagMesh.visible = false;
+    if (rightFlagMesh) rightFlagMesh.visible = false;
+    if (leftSignMesh) leftSignMesh.visible = false;
+    if (rightSignMesh) rightSignMesh.visible = false;
   }
-
   function setSelectedSide(side, withSpark) {
     const nextSide = side === "right" ? "right" : side === "left" ? "left" : "center";
     const changed = selectedSide !== nextSide;
