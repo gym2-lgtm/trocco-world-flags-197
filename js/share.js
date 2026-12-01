@@ -276,9 +276,11 @@
     /* プレイヤーアイコン＆名前 */
     drawFlagBox(ctx, avatarImg, avatarCountry, 68, 158, 72, 48);
     const rawSouvenirTitle =
-        souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
+        souvenirCountry && souvenirCountry.souvenir && typeof souvenirCountry.souvenir === "object"
           ? souvenirCountry.souvenir.title
-          : souvenirCountry.souvenir;
+          : souvenirCountry
+          ? souvenirCountry.souvenir
+          : "";
       ctx.fillStyle = "#0f172a";
       drawFittedText(
         ctx,
