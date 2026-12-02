@@ -1622,3 +1622,107 @@ div:has(> #passport-tab-countries) {
   color: #0f172a;
   background: #f1f5f9;
 }
+/* ==========================================================================
+   全画面の国旗ナチュラル表示（トリミング廃止・タテヨコダブル上限・輪郭シャドウ）
+   ========================================================================== */
+
+/* 国旗画像の基本スタイル：四角い枠線をなくし、本来のシルエットに影をつける */
+img[src*="flag"],
+.flag-img,
+.question-flag,
+.choice-flag,
+.option-flag,
+.trocco-flag,
+.passport-tile-flag,
+.souvenir-tile-flag,
+.souvenir-quiz-flag,
+.detail-flag,
+.report-flag,
+.chip-flag {
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+  border: none !important;
+  background: transparent !important;
+  border-radius: 3px;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.24)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.32));
+}
+
+/* 1. トロッコ問題カード中央の国旗（一回り大きく迫力アップ） */
+.question-flag,
+.trocco-question-flag,
+#question-flag-img,
+#trocco-flag-img,
+.quiz-flag-box img,
+.question-card img[src*="flag"] {
+  max-width: min(240px, 64vw) !important;
+  max-height: 148px !important;
+}
+
+/* 2. トロッコ2択ボタン内の国旗（左右のボリューム感を均一化） */
+.choice-flag,
+.option-flag,
+.trocco-choice-flag,
+.choice-btn img[src*="flag"],
+.option-btn img[src*="flag"],
+button[data-choice] img[src*="flag"] {
+  max-width: min(172px, 36vw) !important;
+  max-height: 106px !important;
+}
+
+/* 3. パスポート図鑑・197カ国タイルの国旗 */
+.passport-country-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.passport-flag-slot {
+  width: 100%;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.passport-tile-flag {
+  max-width: 98px !important;
+  max-height: 62px !important;
+}
+
+/* 4. お土産ギャラリーのカード内国旗 */
+.souvenir-flag-slot {
+  flex: 0 0 76px;
+  width: 76px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.souvenir-tile-flag {
+  max-width: 74px !important;
+  max-height: 48px !important;
+}
+
+/* 5. クイズ画面上部の国旗 */
+.souvenir-quiz-flag {
+  max-width: 64px !important;
+  max-height: 42px !important;
+}
+
+/* 6. 詳細データ・学習レポート内の大きな国旗 */
+.detail-flag,
+.report-flag,
+.geo-card-header img[src*="flag"],
+#country-detail-card-wrap img[src*="flag"] {
+  max-width: min(180px, 46vw) !important;
+  max-height: 112px !important;
+}
+
+/* 7. 小型チップ・一覧リスト内の国旗 */
+.chip-flag {
+  max-width: 44px !important;
+  max-height: 28px !important;
+}
