@@ -1,12 +1,12 @@
 /* ==========================================================================
    js/passport.js
    トロッコアドベンチャー：ワールドフラッグ197
-   パスポート図鑑エンジン ＋ お土産解放テスト（案A）
+   パスポート図鑑エンジン ＋ その国専用「おみやげ ゲットクイズ」（案A）
    - 3段階スタンプ連動（学習モード正解=青 / 本戦正解=金 / 逆トロッコ正解=星）
    - 地域別制覇率ゲージ
    - ケッペン気候区分フィルター＆地理タグ検索
    - 獲得お土産ギャラリー＆解放済み地理ことば辞典
-   - 詳細モーダル内「お土産解放テスト（4択）」エンジン
+   - ふりがな設定連動・5ジャンルお土産解放クイズ（首都/特産/天気/大きさ/場所）
    ========================================================================== */
 
 (function (global) {
@@ -41,6 +41,176 @@
     "bb", "ag", "sc", "pw", "ad", "lc", "fm", "sg", "to", "dm", "bh", "ki",
     "st", "km", "mu", "lu"
   ]);
+
+  const JAPAN_AREA_KM2 = 377975;
+
+  /* 気候グループ別の短い1行表現（ふりがなモード3段階対応） */
+  const CLIMATE_QUIZ_GROUPS = {
+    rainforest: {
+      codes: ["Af"],
+      all: "1ねんじゅう あつくて、まいにちのように つよい雨が ふる",
+      hard: "1年じゅう 暑くて、毎日のように 強い雨が ふる",
+      none: "一年中蒸し暑く、毎日のように激しい雨（スコール）が降る"
+    },
+    monsoon: {
+      codes: ["Am"],
+      all: "1ねんじゅう あつくて、きせつの風で すごい大雨が ふる",
+      hard: "1年じゅう 暑くて、季節の風で すごい大雨が ふる",
+      none: "一年中暑く、季節風の影響で雨季に大雨が降る"
+    },
+    savanna: {
+      codes: ["Aw"],
+      all: "1ねんじゅう あつく、雨がたくさんふる季節と かわく季節が ある",
+      hard: "1年じゅう 暑く、雨が多い季節と かわく季節が はっきり分かれる",
+      none: "一年中高温で、雨季と乾季がはっきり分かれる"
+    },
+    desert: {
+      codes: ["BWh", "BWk"],
+      all: "ほとんど 雨が ふらず、ひろい さばくが ある",
+      hard: "ほとんど 雨が ふらず、広い 砂漠（さばく）が ある",
+      none: "年間を通じて雨がほとんど降らず、砂漠が広がる"
+    },
+    steppe: {
+      codes: ["BSh", "BSk"],
+      all: "雨が すくなく、みじかい草が はえる そうげんが ひろがる",
+      hard: "雨が 少なく、短い草が はえる 草原（ステップ）が 広がる",
+      none: "雨が少ない半乾燥地帯で、短い草の草原（ステップ）が広がる"
+    },
+    humid_subtropical: {
+      codes: ["Cfa"],
+      all: "にほんと おなじように 四季があり、夏は むしあつい",
+      hard: "日本と 同じように 四季があり、夏は むし暑い",
+      none: "日本と同じように四季がはっきりし、夏は高温多湿になる"
+    },
+    oceanic: {
+      codes: ["Cfb", "Cfc"],
+      all: "夏は すずしく、冬も さむすぎない おだやかな てんき",
+      hard: "夏は すずしく、冬も あまり寒くなりすぎない おだやかな気候",
+      none: "夏は涼しく冬も極端に冷え込まない、一年中穏やかな気候"
+    },
+    mediterranean: {
+      codes: ["Csa", "Csb"],
+      all: "夏は カラッと はれて かわき、冬に 雨が ふる",
+      hard: "夏は カラッと 晴れてかわき、冬に 雨がふる",
+      none: "夏は晴れて乾燥し、冬は温暖で雨が降る地中海性気候"
+    },
+    highland_cw: {
+      codes: ["Cwa", "Cwb"],
+      all: "夏に 雨が 多くて、冬は はれて かわく てんき",
+      hard: "夏に 雨が多く、冬は 晴れて かわく気候",
+      none: "夏に雨が多く、冬は晴れて乾燥する温帯の気候"
+    },
+    subarctic: {
+      codes: ["Dfa", "Dfb", "Dfc", "Dsa", "Dsb", "Dwa"],
+      all: "冬が とても さむく、雪や こおりが おおい 季節が ある",
+      hard: "冬が とても寒く、雪や 氷に おおわれる季節が ある",
+      none: "冬は氷点下の厳しい寒さとなり、雪や針葉樹の森が広がる"
+    },
+    polar: {
+      codes: ["ET", "EF"],
+      all: "1ねんじゅう とても さむく、こおりや 雪の せかいが ひろがる",
+      hard: "1年じゅう とても寒く、氷や コケの 世界が 広がる",
+      none: "一年中きわめて寒く、ツンドラや氷雪に閉ざされている"
+    }
+  };
+
+  /* 特産品の子ども向け補足キーワード */
+  const PRODUCT_HINT_MAP = [
+    { kw: "カカオ", hintAll: "チョコのもと", hintHard: "チョコのもと" },
+    { kw: "コーヒー", hintAll: "のみもの", hintHard: "のみもの" },
+    { kw: "原油", hintAll: "ガソリンや 電気のもと", hintHard: "ガソリン・電気のもと" },
+    { kw: "石油", hintAll: "ガソリンや プラスチックのもと", hintHard: "燃料・プラのもと" },
+    { kw: "天然ガス", hintAll: "電気や ガスのもと", hintHard: "電気・ガスのもと" },
+    { kw: "鉄鉱石", hintAll: "くるまや ビルのもと", hintHard: "車や鉄のもと" },
+    { kw: "ボーキサイト", hintAll: "アルミ缶のもと", hintHard: "アルミのもと" },
+    { kw: "コバルト", hintAll: "スマホのでんち", hintHard: "スマホ電池のもと" },
+    { kw: "リチウム", hintAll: "でんちのもと", hintHard: "電池のもと" },
+    { kw: "パーム油", hintAll: "おかしや せっけん", hintHard: "お菓子・石けんのもと" },
+    { kw: "天然ゴム", hintAll: "タイヤのもと", hintHard: "タイヤのもと" },
+    { kw: "リン鉱石", hintAll: "やさいの えいよう", hintHard: "肥料のもと" },
+    { kw: "木材", hintAll: "ノートや いえのもと", hintHard: "紙や家のもと" },
+    { kw: "銅", hintAll: "でんせんや 10円玉", hintHard: "電線・10円玉のもと" },
+    { kw: "綿花", hintAll: "Tシャツのもと", hintHard: "服のもと" },
+    { kw: "小麦", hintAll: "パンや うどんのもと", hintHard: "パン・麺のもと" },
+    { kw: "大豆", hintAll: "とうふや しょうゆ", hintHard: "豆腐・しょうゆのもと" },
+    { kw: "プラチナ", hintAll: "きちょうな きんぞく", hintHard: "希少金属" }
+  ];
+
+  /* 地域名の低学年向けひらがな表記 */
+  const REGION_LABELS_ALL = {
+    "アジア": "アジア",
+    "中東": "ちゅうとう（中東）",
+    "ヨーロッパ": "ヨーロッパ",
+    "北中米": "きた・ちゅうべい（北中米）",
+    "南米": "なんべい（南米）",
+    "オセアニア": "オセアニア",
+    "アフリカ": "アフリカ"
+  };
+
+  /* 日本との大きさ比較（6区分） */
+  const AREA_BUCKETS = [
+    {
+      id: "giant",
+      minRatio: 10,
+      maxRatio: Infinity,
+      all: "にほんの 10ばい いじょう（ちょう おおきい！）",
+      hard: "日本の 10倍いじょう（ちょう大きい！）",
+      none: "日本の10倍以上（世界最大クラスの広さ）"
+    },
+    {
+      id: "large",
+      minRatio: 2,
+      maxRatio: 10,
+      all: "にほんの 2ばい〜9ばい くらいの おおきさ",
+      hard: "日本の 2〜9倍 くらいの 広さ",
+      none: "日本の約2倍〜9倍の広さ"
+    },
+    {
+      id: "similar",
+      minRatio: 0.6,
+      maxRatio: 2,
+      all: "にほんと だいたい おなじくらいの おおきさ",
+      hard: "日本と だいたい 同じくらいの 広さ",
+      none: "日本とほぼ同じくらいの広さ"
+    },
+    {
+      id: "medium_small",
+      minRatio: 0.15,
+      maxRatio: 0.6,
+      all: "にほんの はんぶん〜6ぶんの1 くらいの おおきさ",
+      hard: "日本の 半分〜6分の1 くらいの 広さ",
+      none: "日本の約2分の1〜6分の1の広さ"
+    },
+    {
+      id: "small",
+      minRatio: 0.01,
+      maxRatio: 0.15,
+      all: "にほんより ずっと ちいさい（けん と おなじくらい）",
+      hard: "日本より ずっと小さい（都道府県くらい）",
+      none: "日本の10分の1以下（都道府県ほどの広さ）"
+    },
+    {
+      id: "micro",
+      minRatio: 0,
+      maxRatio: 0.01,
+      all: "とても ちいさな 国（とうきょうや まち くらい）",
+      hard: "とても小さな ミニ国家（東京や市くらい）",
+      none: "東京都以下〜町ほどの極小サイズ（ミニ国家）"
+    }
+  ];
+
+  function getRubyMode() {
+    const mode = document.body ? document.body.getAttribute("data-ruby-mode") : "hard";
+    if (mode === "all" || mode === "none") return mode;
+    return "hard";
+  }
+
+  function pickText(allText, hardText, noneText) {
+    const mode = getRubyMode();
+    if (mode === "all") return allText;
+    if (mode === "none") return noneText;
+    return hardText;
+  }
 
   function stripEmoji(text) {
     if (!text) return "";
@@ -281,7 +451,7 @@
 
   /* ----------------------------------------------------------------------
      サブタブ2：獲得お土産ギャラリーの描画
-     （獲得済み → スタンプ済・テスト解放可能 → 未発見 の順に整理）
+     （獲得済み → スタンプ済・クイズで解放可能 → 未発見 の順に整理）
      ---------------------------------------------------------------------- */
   function renderSouvenirsGrid(gridEl, stampsMap, unlockedSouvenirsMap, onSelectCountry) {
     if (!gridEl) return;
@@ -335,6 +505,16 @@
         }
 
         if (countryUnlocked) {
+          const btnText = pickText(
+            "くにの クイズで ゲットする",
+            "この国のクイズに挑戦する",
+            "詳細を見てクイズに挑戦"
+          );
+          const descText = pickText(
+            "このくにの クイズ（1もん）に せいかいすると おみやげが もらえるよ！",
+            "この国のクイズ（1問・4択）に正解するとおみやげが手に入ります。",
+            "この国の復習クイズ（1問・4択）に正解するとお土産が解放されます。"
+          );
           return (
             '<article class="souvenir-tile is-challengeable">' +
             '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">' +
@@ -345,14 +525,15 @@
             '" />' +
             "<div><strong>" +
             escapeHtml(c.name) +
-            "のお土産（未解放）</strong><br /><span>" +
-            escapeHtml(c.region + " ｜ スタンプ獲得済み") +
+            pickText("の おみやげ（まだ）", "のおみやげ（未解放）", "のお土産（未解放）") +
+            "</strong><br /><span>" +
+            escapeHtml(c.region + " ｜ スタンプあり") +
             "</span></div>" +
             "</div>" +
-            "<p>この国の復習テスト（1問・4択）に正解するとお土産が解放されます。</p>" +
+            "<p>" + escapeHtml(descText) + "</p>" +
             '<button type="button" class="souvenir-challenge-btn" data-challenge-code="' +
             escapeHtml(c.code) +
-            '">詳細を見てテストに挑戦</button>' +
+            '">' + escapeHtml(btnText) + "</button>" +
             "</article>"
           );
         }
@@ -361,7 +542,7 @@
           '<article class="souvenir-tile is-locked">' +
           "<strong>未獲得のお土産（No." + c.index + "）</strong>" +
           "<p>" +
-          escapeHtml(c.region + "エリアのトロッコで国を発見すると解放テストに挑戦できます。") +
+          escapeHtml(c.region + "エリアのトロッコで国を発見するとクイズに挑戦できます。") +
           "</p>" +
           "</article>"
         );
@@ -440,118 +621,106 @@
   }
 
   /* ----------------------------------------------------------------------
-     案A：詳細モーダル用「お土産解放テスト（1問・4択）」問題生成
-     優先順位：①その国の詳細画面に登場する地理ことば → ②気候区分 → ③首都 → ④産業・輸出品
+     おみやげ解放クイズ用 補助ヘルパー（5ジャンル対応・短い表現）
      ---------------------------------------------------------------------- */
-  function buildSouvenirQuizQuestion(country, detailWrapEl, excludeKeys) {
-    const excluded = new Set(Array.isArray(excludeKeys) ? excludeKeys : []);
-    const allCountries = global.CountryData ? global.CountryData.getAll() : [];
-    const allTerms = global.GlossaryHelper ? global.GlossaryHelper.getAllTerms() : [];
-    const candidates = [];
-
-    /* 1. この国の詳細カード内に実際に登場する地理ことばを抽出 */
-    const foundTermIds = [];
-    if (detailWrapEl) {
-      detailWrapEl.querySelectorAll(".glossary-term[data-glossary-id]").forEach(function (el) {
-        const id = el.getAttribute("data-glossary-id");
-        if (id && foundTermIds.indexOf(id) === -1) {
-          foundTermIds.push(id);
-        }
-      });
+  function formatCountryNameForMode(country) {
+    if (!country) return "";
+    const mode = getRubyMode();
+    if (mode === "all" && country.kana && country.kana !== country.name) {
+      return country.name + "（" + country.kana + "）";
     }
+    return country.name;
+  }
 
-    if (foundTermIds.length > 0 && allTerms.length >= 4) {
-      shuffleArray(foundTermIds).forEach(function (tid) {
-        const termObj = global.GlossaryHelper.getTermById(tid);
-        if (!termObj) return;
-        const distractors = shuffleArray(
-          allTerms.filter(function (t) {
-            return t.id !== termObj.id;
-          })
-        ).slice(0, 3);
-        if (distractors.length < 3) return;
-
-        const options = shuffleArray(
-          [{ text: stripEmoji(termObj.desc), isCorrect: true }].concat(
-            distractors.map(function (d) {
-              return { text: stripEmoji(d.desc), isCorrect: false };
-            })
-          )
-        );
-
-        candidates.push({
-          key: "glossary:" + termObj.id,
-          priority: 1,
-          badge: "地理ことばチェック",
-          termId: termObj.id,
-          question:
-            "この国の解説に登場する「" +
-            termObj.term +
-            "（" +
-            termObj.reading +
-            "）」とは何のこと？",
-          options: options,
-          explanation:
-            termObj.term + "：" + stripEmoji(termObj.desc) + "（例：" + stripEmoji(termObj.example) + "）"
-        });
-      });
+  function formatRegionForMode(region) {
+    if (getRubyMode() === "all" && REGION_LABELS_ALL[region]) {
+      return REGION_LABELS_ALL[region];
     }
+    return region;
+  }
 
-    /* 2. ケッペン気候区分の特徴4択 */
-    if (global.TroccoReport && typeof global.TroccoReport.getClimateDetails === "function" && allCountries.length >= 4) {
-      const targetClimate = global.TroccoReport.getClimateDetails(country);
-      const usedFeelings = new Set([targetClimate.feelingText]);
-      const majorLetter = String(targetClimate.koppenCode || "").charAt(0).toUpperCase();
+  function formatProductShort(rawProduct) {
+    const clean = stripEmoji(rawProduct);
+    if (!clean) return "";
+    const parts = clean.split(/[・、,／\/]/).map(function (s) {
+      return s.trim();
+    }).filter(Boolean);
 
-      const otherFeelings = [];
-      const diffMajorPool = shuffleArray(allCountries).filter(function (c) {
-        return c.code !== country.code && String(c.koppen || "").charAt(0).toUpperCase() !== majorLetter;
-      });
-      const sameMajorPool = shuffleArray(allCountries).filter(function (c) {
-        return c.code !== country.code && String(c.koppen || "").charAt(0).toUpperCase() === majorLetter;
-      });
+    const shortBase = parts.slice(0, 2).join("・") || clean;
+    const mode = getRubyMode();
+    if (mode === "none") return shortBase;
 
-      diffMajorPool.concat(sameMajorPool).forEach(function (other) {
-        if (otherFeelings.length >= 3) return;
-        const det = global.TroccoReport.getClimateDetails(other);
-        if (!det || !det.feelingText || usedFeelings.has(det.feelingText)) return;
-        usedFeelings.add(det.feelingText);
-        otherFeelings.push(det.feelingText);
-      });
-
-      if (otherFeelings.length === 3) {
-        candidates.push({
-          key: "climate:" + country.code,
-          priority: 2,
-          badge: "気候区分チェック",
-          termId: null,
-          question:
-            country.name +
-            "の気候区分「" +
-            targetClimate.climateName +
-            "（記号：" +
-            targetClimate.koppenCode +
-            "）」の特徴はどれ？",
-          options: shuffleArray(
-            [{ text: stripEmoji(targetClimate.feelingText), isCorrect: true }].concat(
-              otherFeelings.map(function (txt) {
-                return { text: stripEmoji(txt), isCorrect: false };
-              })
-            )
-          ),
-          explanation:
-            country.name +
-            "の気候は「" +
-            targetClimate.climateName +
-            "（" +
-            targetClimate.koppenCode +
-            "）」です。" +
-            stripEmoji(targetClimate.feelingText)
-        });
+    for (let i = 0; i < PRODUCT_HINT_MAP.length; i++) {
+      const item = PRODUCT_HINT_MAP[i];
+      if (shortBase.indexOf(item.kw) !== -1) {
+        const hint = mode === "all" ? item.hintAll : item.hintHard;
+        return shortBase + "（" + hint + "）";
       }
     }
+    return shortBase;
+  }
 
-    /* 3. 首都4択（同地域の国を優先してダミーを作成） */
+  function extractProductTokens(rawProduct) {
+    return stripEmoji(rawProduct)
+      .split(/[・、,／\/（）()]/)
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length >= 2; });
+  }
+
+  function findClimateGroupKey(koppenCode) {
+    const code = String(koppenCode || "Cfa").trim();
+    const keys = Object.keys(CLIMATE_QUIZ_GROUPS);
+    for (let i = 0; i < keys.length; i++) {
+      if (CLIMATE_QUIZ_GROUPS[keys[i]].codes.indexOf(code) !== -1) {
+        return keys[i];
+      }
+    }
+    const major = code.charAt(0).toUpperCase();
+    if (major === "A") return "rainforest";
+    if (major === "B") return "desert";
+    if (major === "D") return "subarctic";
+    if (major === "E") return "polar";
+    return "humid_subtropical";
+  }
+
+  function findAreaBucket(code) {
+    if (!global.TroccoReport || !global.TroccoReport.COUNTRY_AREA_KM2) return null;
+    const area = global.TroccoReport.COUNTRY_AREA_KM2[code];
+    if (!area || code === "jp") return null;
+    const ratio = area / JAPAN_AREA_KM2;
+    for (let i = 0; i < AREA_BUCKETS.length; i++) {
+      const b = AREA_BUCKETS[i];
+      if (ratio >= b.minRatio && ratio < b.maxRatio) {
+        return { bucket: b, area: area, ratio: ratio };
+      }
+    }
+    return null;
+  }
+
+  function getCountryGeoTraits(country) {
+    const lat = Number(country.lat) || 0;
+    return {
+      landlocked: LANDLOCKED_CODES.has(country.code),
+      island: ISLAND_CODES.has(country.code),
+      equator: EQUATOR_CODES.has(country.code) || Math.abs(lat) <= 5.5,
+      microstate: MICROSTATE_CODES.has(country.code),
+      highNorth: lat >= 50,
+      southern: lat <= -10
+    };
+  }
+
+  /* ----------------------------------------------------------------------
+     案A：その国専用「おみやげ ゲットクイズ」（5ジャンル・4択）問題生成
+     1. 首都  2. とれるもの・特産  3. 天気・季節  4. 日本との大きさ  5. 場所・地形
+     ---------------------------------------------------------------------- */
+  function buildSouvenirQuizQuestion(country, excludeKeys) {
+    const excluded = new Set(Array.isArray(excludeKeys) ? excludeKeys : []);
+    const allCountries = global.CountryData ? global.CountryData.getAll() : [];
+    const cName = formatCountryNameForMode(country);
+    const mode = getRubyMode();
+    const candidates = [];
+
+    /* 1. しゅと（首都）の問題 */
     if (country.capital && allCountries.length >= 4) {
       const usedCaps = new Set([country.capital]);
       const sameRegion = shuffleArray(
@@ -574,11 +743,13 @@
 
       if (dummyCaps.length === 3) {
         candidates.push({
-          key: "capital:" + country.code,
-          priority: 3,
-          badge: "首都チェック",
-          termId: null,
-          question: country.name + "（地域：" + country.region + "）の首都はどこ？",
+          key: "capital",
+          badge: pickText("しゅと クイズ", "しゅとクイズ", "首都クイズ"),
+          question: pickText(
+            cName + " の ちゅうしんの まち（しゅと）は どこかな？",
+            cName + "の 中心になるまち（しゅと）は どこかな？",
+            country.name + "の首都はどこ？"
+          ),
           options: shuffleArray(
             [{ text: country.capital, isCorrect: true }].concat(
               dummyCaps.map(function (cap) {
@@ -586,64 +757,258 @@
               })
             )
           ),
-          explanation: country.name + "の首都は「" + country.capital + "」です。"
+          explanation: pickText(
+            cName + " の しゅとは 「" + country.capital + "」 だよ！",
+            cName + "の しゅとは「" + country.capital + "」です。",
+            country.name + "の首都は「" + country.capital + "」です。"
+          )
         });
       }
     }
 
-    /* 4. 主な産業・輸出品4択 */
-    const cleanProd = stripEmoji(country.product);
-    if (cleanProd && allCountries.length >= 4) {
-      const usedProds = new Set([cleanProd]);
+    /* 2. とれるもの・つくっているもの（身近な表現つき） */
+    const correctProdShort = formatProductShort(country.product);
+    if (correctProdShort && allCountries.length >= 4) {
+      const targetTokens = extractProductTokens(country.product);
+      const usedShorts = new Set([correctProdShort]);
       const dummyProds = [];
+
       shuffleArray(allCountries).forEach(function (other) {
         if (dummyProds.length >= 3) return;
         if (other.code === country.code) return;
-        const p = stripEmoji(other.product);
-        if (!p || usedProds.has(p)) return;
-        usedProds.add(p);
-        dummyProds.push(p);
+        const shortTxt = formatProductShort(other.product);
+        if (!shortTxt || usedShorts.has(shortTxt)) return;
+
+        /* 正解と主要キーワードが被る選択肢を除外 */
+        const otherTokens = extractProductTokens(other.product);
+        const overlaps = otherTokens.some(function (tk) {
+          return targetTokens.indexOf(tk) !== -1;
+        });
+        if (overlaps) return;
+
+        usedShorts.add(shortTxt);
+        dummyProds.push(shortTxt);
       });
 
       if (dummyProds.length === 3) {
         candidates.push({
-          key: "product:" + country.code,
-          priority: 4,
-          badge: "産業・輸出品チェック",
-          termId: null,
-          question: country.name + "の主な産業・輸出品として正しいものはどれ？",
+          key: "product",
+          badge: pickText("とれるもの クイズ", "とれるものクイズ", "産業・特産クイズ"),
+          question: pickText(
+            cName + " で たくさん とれたり つくったり している ものは どれかな？",
+            cName + "で たくさん とれるもの・つくっているものは どれかな？",
+            country.name + "の主な産業・輸出品として正しいものはどれ？"
+          ),
           options: shuffleArray(
-            [{ text: cleanProd, isCorrect: true }].concat(
+            [{ text: correctProdShort, isCorrect: true }].concat(
               dummyProds.map(function (p) {
                 return { text: p, isCorrect: false };
               })
             )
           ),
-          explanation: country.name + "の主な産業・輸出品は「" + cleanProd + "」です。"
+          explanation: pickText(
+            cName + " では 「" + correctProdShort + "」 が ゆうめい だよ！",
+            cName + "の おもな とくさん・さんぎょうは「" + correctProdShort + "」です。",
+            country.name + "の主な産業・輸出品は「" + stripEmoji(country.product) + "」です。"
+          )
         });
       }
     }
 
+    /* 3. てんき・きせつ（短い1行フレーズで比較） */
+    const climateKey = findClimateGroupKey(country.koppen);
+    const climateGroup = CLIMATE_QUIZ_GROUPS[climateKey];
+    if (climateGroup) {
+      const otherKeys = shuffleArray(
+        Object.keys(CLIMATE_QUIZ_GROUPS).filter(function (k) {
+          return k !== climateKey;
+        })
+      ).slice(0, 3);
+
+      if (otherKeys.length === 3) {
+        const correctText = climateGroup[mode];
+        candidates.push({
+          key: "climate",
+          badge: pickText("てんき・きせつ クイズ", "てんき・きせつクイズ", "気候クイズ"),
+          question: pickText(
+            cName + " の てんき や きせつに ちかいのは どれかな？",
+            cName + "の 天気や季節の特徴に ちかいのは どれかな？",
+            country.name + "の気候の特徴として最も適切なものはどれ？"
+          ),
+          options: shuffleArray(
+            [{ text: correctText, isCorrect: true }].concat(
+              otherKeys.map(function (k) {
+                return { text: CLIMATE_QUIZ_GROUPS[k][mode], isCorrect: false };
+              })
+            )
+          ),
+          explanation: pickText(
+            cName + " は 「" + correctText + "」 くに だよ！",
+            cName + "の気候は「" + stripEmoji(country.climate) + "」で、" + correctText + "。",
+            country.name + "の気候は" + stripEmoji(country.climate) + "（" + country.koppen + "）です。" + correctText + "。"
+          )
+        });
+      }
+    }
+
+    /* 4. にほんとの おおきさ くらべ（日本以外の196カ国） */
+    const areaInfo = findAreaBucket(country.code);
+    if (areaInfo) {
+      const dummyBuckets = shuffleArray(
+        AREA_BUCKETS.filter(function (b) {
+          return b.id !== areaInfo.bucket.id;
+        })
+      ).slice(0, 3);
+
+      if (dummyBuckets.length === 3) {
+        const correctAreaText = areaInfo.bucket[mode];
+        const areaDetail =
+          global.TroccoReport && typeof global.TroccoReport.buildJapanAreaComparison === "function"
+            ? global.TroccoReport.buildJapanAreaComparison(country.code)
+            : "";
+
+        candidates.push({
+          key: "area",
+          badge: pickText("おおきさ くらべ クイズ", "おおきさくらべクイズ", "国土面積クイズ"),
+          question: pickText(
+            cName + " の ひろさは、にほんと くらべると どれくらいかな？",
+            cName + "の 広さは、日本と くらべると どれくらいかな？",
+            country.name + "の国土の広さは、日本と比べてどのくらい？"
+          ),
+          options: shuffleArray(
+            [{ text: correctAreaText, isCorrect: true }].concat(
+              dummyBuckets.map(function (b) {
+                return { text: b[mode], isCorrect: false };
+              })
+            )
+          ),
+          explanation: pickText(
+            cName + " の ひろさは 「" + correctAreaText + "」 だよ！",
+            cName + "の広さは " + areaDetail,
+            country.name + "の面積は " + areaDetail
+          )
+        });
+      }
+    }
+
+    /* 5. ばしょ・ちけいの とくちょう（地形クイズ または 地域クイズ） */
+    const traits = getCountryGeoTraits(country);
+    const traitDefs = [
+      {
+        id: "landlocked",
+        has: traits.landlocked,
+        all: "まわりが ぜんぶ りく（うみが ない）",
+        hard: "まわりが ぜんぶ陸（海がない 内陸国）",
+        none: "海に面していない内陸国である"
+      },
+      {
+        id: "island",
+        has: traits.island,
+        all: "まわりが うみの しまぐに（しま で できている）",
+        hard: "まわりを 海にかこまれた 島国（しまぐに）",
+        none: "海に囲まれた島国・群島国家である"
+      },
+      {
+        id: "equator",
+        has: traits.equator,
+        all: "せきどう（ちきゅうの まんなか）の ちかくに ある",
+        hard: "赤道（地球のまんなか）の 近くに ある",
+        none: "赤道直下・赤道付近に位置する"
+      },
+      {
+        id: "microstate",
+        has: traits.microstate,
+        all: "せかいで とくに ちいさな ミニこっか",
+        hard: "世界でも とても小さな ミニ国家",
+        none: "面積が非常に小さいミニ国家である"
+      },
+      {
+        id: "highNorth",
+        has: traits.highNorth,
+        all: "ちきゅうの きたの ほう（ほくい50ど いじょう）に ある",
+        hard: "地球の 北のほう（北緯50度いじょう）に ある",
+        none: "北緯50度以上の高緯度地域にある"
+      },
+      {
+        id: "southern",
+        has: traits.southern,
+        all: "せきどうより みなみ（みなみはんきゅう）に ある",
+        hard: "赤道より 南（南半球）に ある",
+        none: "赤道より南（南半球）に位置する"
+      }
+    ];
+
+    const trueTraits = traitDefs.filter(function (t) { return t.has; });
+    const falseTraits = traitDefs.filter(function (t) { return !t.has; });
+    const useTraitMode = trueTraits.length > 0 && falseTraits.length >= 3 && Math.random() < 0.55;
+
+    if (useTraitMode) {
+      const pickedTrue = trueTraits[Math.floor(Math.random() * trueTraits.length)];
+      const pickedFalse = shuffleArray(falseTraits).slice(0, 3);
+      candidates.push({
+        key: "location",
+        badge: pickText("ばしょ・ちけい クイズ", "ばしょ・ちけいクイズ", "地理・位置クイズ"),
+        question: pickText(
+          cName + " の ばしょ や ちけいの とくちょうは どれかな？",
+          cName + "の 場所や地形の 特徴として 正しいのは どれかな？",
+          country.name + "の位置・地形の特徴として正しいものはどれ？"
+        ),
+        options: shuffleArray(
+          [{ text: pickedTrue[mode], isCorrect: true }].concat(
+            pickedFalse.map(function (t) {
+              return { text: t[mode], isCorrect: false };
+            })
+          )
+        ),
+        explanation: pickText(
+          cName + " は " + formatRegionForMode(country.region) + " に あって、「" + pickedTrue[mode] + "」 くに だよ！",
+          cName + "は" + country.region + "にあり、「" + pickedTrue[mode] + "」という特徴があります。",
+          country.name + "（" + country.region + "）は「" + pickedTrue[mode] + "」という地理的特徴を持っています。"
+        )
+      });
+    } else {
+      const allRegions = ["アジア", "中東", "ヨーロッパ", "北中米", "南米", "オセアニア", "アフリカ"];
+      const dummyRegions = shuffleArray(
+        allRegions.filter(function (r) {
+          return r !== country.region;
+        })
+      ).slice(0, 3);
+
+      candidates.push({
+        key: "location",
+        badge: pickText("ばしょ クイズ", "ばしょクイズ", "地域クイズ"),
+        question: pickText(
+          cName + " は せかいの どの ちいきに あるかな？",
+          cName + "は 世界の どの地域に あるかな？",
+          country.name + "は世界のどの地域に位置する？"
+        ),
+        options: shuffleArray(
+          [{ text: formatRegionForMode(country.region), isCorrect: true }].concat(
+            dummyRegions.map(function (r) {
+              return { text: formatRegionForMode(r), isCorrect: false };
+            })
+          )
+        ),
+        explanation: pickText(
+          cName + " は 「" + formatRegionForMode(country.region) + "」 に ある くに だよ！",
+          cName + "は「" + country.region + "」にある国です。",
+          country.name + "は「" + country.region + "」地域に位置する国です。"
+        )
+      });
+    }
+
     if (candidates.length === 0) return null;
 
-    /* 未出題の問題を優先し、初回は地理ことば（priority: 1）を最優先 */
+    /* まだ出していないジャンルからランダムにバランスよく出題 */
     const fresh = candidates.filter(function (q) {
       return !excluded.has(q.key);
     });
     const pool = fresh.length > 0 ? fresh : candidates;
-
-    if (excluded.size === 0) {
-      pool.sort(function (a, b) {
-        return a.priority - b.priority;
-      });
-      return pool[0];
-    }
-
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
   /* ----------------------------------------------------------------------
-     詳細モーダル描画 ＋ お土産解放テスト（案A）コントローラ
+     詳細モーダル描画 ＋ お土産解放クイズ（案A）コントローラ
      ---------------------------------------------------------------------- */
   function renderCountryDetailModal(country, profileData, callbacks) {
     const modal = document.getElementById("modal-country-detail");
@@ -677,29 +1042,58 @@
       if (hasSouvenir) {
         unlockArea.innerHTML =
           '<div class="souvenir-unlock-banner is-owned">' +
-          '<span class="stamp-badge stamp-souvenir">お土産獲得済み</span>' +
+          '<span class="stamp-badge stamp-souvenir">' +
+          escapeHtml(pickText("おみやげ ゲットずみ", "おみやげ獲得済み", "お土産獲得済み")) +
+          "</span>" +
           '<h4 class="souvenir-unlock-title">' +
           escapeHtml(country.name) +
-          "のご当地お土産：「" +
+          pickText(" の おみやげ：「", "のご当地おみやげ：「", "のご当地お土産：「") +
           escapeHtml(souvenirName) +
           "」</h4>" +
-          '<p class="souvenir-unlock-note">パスポートの「獲得お土産ギャラリー」に登録されています。</p>' +
+          '<p class="souvenir-unlock-note">' +
+          escapeHtml(
+            pickText(
+              "パスポートの おみやげコーナーに ならんでいるよ！",
+              "パスポートの「獲得お土産ギャラリー」に登録されています。",
+              "パスポートの「獲得お土産ギャラリー」に登録されています。"
+            )
+          ) +
+          "</p>" +
           "</div>";
         return;
       }
+
+      const tagLabel = pickText("おみやげ まだ", "おみやげ 未解放", "お土産 未解放");
+      const headLabel =
+        country.name +
+        pickText(
+          " の おみやげを ゲットしよう！",
+          "のおみやげを ゲットしよう！",
+          "のご当地お土産を解放しよう"
+        );
+      const startBtnLabel = pickText(
+        "おみやげ ゲットクイズ（1もん）",
+        "おみやげゲットクイズに挑戦（1問）",
+        "お土産解放クイズに挑戦（1問・4択）"
+      );
+      const hintLabel = pickText(
+        "したの くわしい データを よんでから ちょうせん してみよう！ せいかい すると おみやげが もらえるよ。",
+        "下のデータを読んでから挑戦してみよう！ 正解すると、その場でおみやげがもらえます。",
+        "下の詳細データを確認してから挑戦すると、正解したその場でお土産が解放されます。"
+      );
 
       unlockArea.innerHTML =
         '<div class="souvenir-unlock-banner">' +
         '<div class="souvenir-unlock-header">' +
         "<div>" +
-        '<span class="reward-tag">お土産 未解放</span>' +
-        '<h4 class="souvenir-unlock-title">' +
-        escapeHtml(country.name) +
-        "のご当地お土産を解放しよう</h4>" +
+        '<span class="reward-tag">' + escapeHtml(tagLabel) + "</span>" +
+        '<h4 class="souvenir-unlock-title">' + escapeHtml(headLabel) + "</h4>" +
         "</div>" +
-        '<button type="button" id="btn-start-souvenir-quiz" class="primary-launch-btn" style="width:auto;min-height:46px;font-size:16px;padding:10px 18px;">お土産解放テストに挑戦（1問・4択）</button>' +
+        '<button type="button" id="btn-start-souvenir-quiz" class="primary-launch-btn" style="width:auto;min-height:46px;font-size:16px;padding:10px 18px;">' +
+        escapeHtml(startBtnLabel) +
+        "</button>" +
         "</div>" +
-        '<p class="souvenir-unlock-note">下の詳細データや点線の地理ことばを読んでから挑戦すると、正解したその場でお土産が解放されます。</p>' +
+        '<p class="souvenir-unlock-note">' + escapeHtml(hintLabel) + "</p>" +
         "</div>";
 
       const startBtn = document.getElementById("btn-start-souvenir-quiz");
@@ -713,10 +1107,10 @@
 
     function startSouvenirQuiz() {
       if (!unlockArea || !detailWrap) return;
-      const quiz = buildSouvenirQuizQuestion(country, detailWrap, askedKeys);
+      const quiz = buildSouvenirQuizQuestion(country, askedKeys);
       if (!quiz) {
         if (typeof cb.onNotify === "function") {
-          cb.onNotify("テスト問題の作成に失敗しました。");
+          cb.onNotify("クイズの作成に失敗しました。");
         }
         return;
       }
@@ -725,14 +1119,20 @@
       /* カンニング防止のため詳細データを一時的に隠す */
       detailWrap.hidden = true;
 
+      const quizHeader =
+        pickText("おみやげ クイズ", "おみやげクイズ", "お土産解放クイズ") +
+        " ｜ " +
+        quiz.badge;
+      const backLabel = pickText(
+        "くにの データに もどる",
+        "詳細データにもどる",
+        "詳細データに戻る"
+      );
+
       unlockArea.innerHTML =
         '<div class="souvenir-quiz-box">' +
-        '<span class="souvenir-quiz-tag">お土産解放テスト ｜ ' +
-        escapeHtml(quiz.badge) +
-        "</span>" +
-        '<h4 class="souvenir-quiz-question">' +
-        escapeHtml(quiz.question) +
-        "</h4>" +
+        '<span class="souvenir-quiz-tag">' + escapeHtml(quizHeader) + "</span>" +
+        '<h4 class="souvenir-quiz-question">' + escapeHtml(quiz.question) + "</h4>" +
         '<div class="souvenir-quiz-options">' +
         quiz.options
           .map(function (opt, idx) {
@@ -750,7 +1150,9 @@
         "</div>" +
         '<div id="souvenir-quiz-feedback-area"></div>' +
         '<div class="souvenir-quiz-actions" id="souvenir-quiz-cancel-row">' +
-        '<button type="button" id="btn-souvenir-quiz-cancel" class="pill-btn">詳細データに戻る</button>' +
+        '<button type="button" id="btn-souvenir-quiz-cancel" class="pill-btn">' +
+        escapeHtml(backLabel) +
+        "</button>" +
         "</div>" +
         "</div>";
 
@@ -789,23 +1191,34 @@
             hasSouvenir = true;
             if (global.TroccoAudio) global.TroccoAudio.playCorrect(2);
             if (typeof cb.onUnlockSouvenir === "function") {
-              cb.onUnlockSouvenir(country.code, quiz.termId);
+              cb.onUnlockSouvenir(country.code, null);
             }
 
             if (feedbackArea) {
+              const winBadge = pickText(
+                "せいかい！ おみやげ ゲット！",
+                "正解！ おみやげを ゲットしました！",
+                "正解！ ご当地お土産を解放しました"
+              );
+              const winBtn = pickText(
+                "くにの データを みる",
+                "詳細データを見る",
+                "詳細データを見る"
+              );
+
               feedbackArea.innerHTML =
                 '<div class="souvenir-quiz-feedback is-correct">' +
-                '<span class="reward-tag">正解！ご当地お土産を解放しました</span>' +
+                '<span class="reward-tag">' + escapeHtml(winBadge) + "</span>" +
                 '<h4 class="souvenir-unlock-title">' +
                 escapeHtml(country.name) +
                 "「" +
                 escapeHtml(souvenirName) +
-                "」を獲得！</h4>" +
-                '<p class="souvenir-unlock-note">' +
-                escapeHtml(quiz.explanation) +
-                "</p>" +
+                "」</h4>" +
+                '<p class="souvenir-unlock-note">' + escapeHtml(quiz.explanation) + "</p>" +
                 '<div class="souvenir-quiz-actions">' +
-                '<button type="button" id="btn-souvenir-view-detail" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">詳細データを見る</button>' +
+                '<button type="button" id="btn-souvenir-view-detail" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">' +
+                escapeHtml(winBtn) +
+                "</button>" +
                 "</div>" +
                 "</div>";
 
@@ -819,15 +1232,33 @@
           } else {
             if (global.TroccoAudio) global.TroccoAudio.playWrong();
             if (feedbackArea) {
+              const loseTitle = pickText(
+                "おしい！ もういちど たしかめてみよう",
+                "おしい！ もういちど 見てみよう",
+                "不正解です。詳細データを確認しましょう"
+              );
+              const readBtnLabel = pickText(
+                "くにの データを よみなおす",
+                "詳細データを読み直す",
+                "詳細データを読み直す"
+              );
+              const retryBtnLabel = pickText(
+                "ちがう クイズに ちょうせん",
+                "ちがう問題でもう一度",
+                "別のジャンルで再挑戦"
+              );
+
               feedbackArea.innerHTML =
                 '<div class="souvenir-quiz-feedback is-wrong">' +
-                '<strong style="color:#b91c1c;">おしい！不正解です</strong>' +
-                '<p class="souvenir-unlock-note">' +
-                escapeHtml(quiz.explanation) +
-                "</p>" +
+                '<strong style="color:#b91c1c;">' + escapeHtml(loseTitle) + "</strong>" +
+                '<p class="souvenir-unlock-note">' + escapeHtml(quiz.explanation) + "</p>" +
                 '<div class="souvenir-quiz-actions">' +
-                '<button type="button" id="btn-souvenir-read-again" class="secondary-nav-btn">詳細データを読み直す</button>' +
-                '<button type="button" id="btn-souvenir-retry" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">別の問題で再挑戦</button>' +
+                '<button type="button" id="btn-souvenir-read-again" class="secondary-nav-btn">' +
+                escapeHtml(readBtnLabel) +
+                "</button>" +
+                '<button type="button" id="btn-souvenir-retry" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">' +
+                escapeHtml(retryBtnLabel) +
+                "</button>" +
                 "</div>" +
                 "</div>";
 
