@@ -2,7 +2,7 @@
    js/share.js
    トロッコアドベンチャー：ワールドフラッグ197
    戦績カード画像の動的Canvas生成・保存 ＆ テキストコピーエンジン
-   ※絵文字完全禁止・メイリオ最優先・CORS安全フォールバック対応
+   ※絵文字完全禁止・メイリオ最優先・CORS安全フォールバック・段位バッジ対応
    ========================================================================== */
 
 (function (global) {
@@ -141,7 +141,7 @@
   }
 
   /* ----------------------------------------------------------------------
-     戦績シェア用テキスト生成（絵文字ゼロ）
+     戦績シェア用テキスト生成（絵文字ゼロ・段位対応）
      ---------------------------------------------------------------------- */
   function buildShareText(params) {
     const p = params || {};
@@ -149,10 +149,11 @@
     const profile = p.profile || { name: "プレイヤー" };
     const stats = p.progressStats || { totalUnlocked: 0, totalCount: 197, totalPercent: 0 };
     const souvenirCountry = p.souvenirCountry || null;
+    const rankLabel = stripEmoji(profile.rankName || "検定未受検");
 
     const lines = [];
     lines.push("【トロッコアドベンチャー：ワールドフラッグ197】");
-    lines.push("プレイヤー：" + stripEmoji(profile.name || "プレイヤー"));
+    lines.push("プレイヤー：" + stripEmoji(profile.name || "プレイヤー") + "（地理マスター検定：" + rankLabel + "）");
     lines.push("挑戦コース：" + stripEmoji(session.subtitle || "トロッコ本戦"));
 
     if (session.mode === "endless") {
@@ -213,7 +214,7 @@
   async function generateShareCard(params) {
     const p = params || {};
     const session = p.session || {};
-    const profile = p.profile || { name: "プレイヤー", avatarCode: "jp" };
+    const profile = p.profile || { name: "プレイヤー", avatarCode: "jp", rankName: "未受検", rankTier: "none" };
     const stats = p.progressStats || { totalUnlocked: 0, totalCount: 197, totalPercent: 0 };
     const souvenirCountry = p.souvenirCountry || null;
 
@@ -224,7 +225,6 @@
 
     const fallRec = session.fellOut && session.fallRecord ? session.fallRecord : null;
 
-    /* Canvasで壊れないようPNG版URLに変換（キャッシュによるCORSエラーも防止） */
     function toPngUrl(country) {
       if (!country || !country.code) return "";
       const base = country.flagPngUrl || ("https://flagcdn.com/w320/" + country.code + ".png");
@@ -284,9 +284,28 @@
       stripEmoji(profile.name || "プレイヤー"),
       154,
       182,
-      420,
-      30,
+      250,
+      28,
       20,
+      "bold"
+    );
+
+    /* 認定段位バッジ（プレイヤー名右側） */
+    const rankTier = profile.rankTier || "none";
+    const rankText = stripEmoji(profile.rankName || "検定未受検");
+    ctx.fillStyle =
+      rankTier === "dan" ? "#b45309" : rankTier === "kyu" ? "#0284c7" : "#64748b";
+    fillRoundRect(ctx, 412, 162, 160, 40, 20);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    drawFittedText(
+      ctx,
+      rankTier === "none" ? "検定：未受検" : "認定：" + rankText,
+      492,
+      182,
+      142,
+      19,
+      14,
       "bold"
     );
 
@@ -359,7 +378,6 @@
     fillRoundRect(ctx, 624, 132, 536, 496, 18);
 
     if (fallRec) {
-      /* 落下アウト時：正解の国旗 vs 選んだ国旗 */
       ctx.fillStyle = "#b91c1c";
       fillRoundRect(ctx, 650, 156, 484, 46, 10);
       ctx.fillStyle = "#ffffff";
@@ -367,7 +385,6 @@
       ctx.font = "bold 22px " + FONT_STACK;
       ctx.fillText("落下ポイント：国旗の比較チェック", 892, 179);
 
-      /* 正解の国旗カード（国旗を少しコンパクトにして下のメモ欄を拡張） */
       ctx.fillStyle = "#f0fdf4";
       fillRoundRect(ctx, 650, 216, 232, 214, 12);
       ctx.strokeStyle = "#15803d";
@@ -382,7 +399,6 @@
       ctx.fillStyle = "#334155";
       drawFittedText(ctx, fallRec.target.region, 766, 408, 208, 17, 14, "normal");
 
-      /* 選んだ国旗カード */
       const chosen = fallRec.chosenCountry || {
         name: "時間切れ（未選択）",
         region: "分岐の中央に衝突",
@@ -403,7 +419,6 @@
       ctx.fillStyle = "#334155";
       drawFittedText(ctx, chosen.region, 1018, 408, 208, 17, 14, "normal");
 
-      /* 見分け方メモ（縦幅を広げ、長い文章は自動で2行に折り返し） */
       function drawTwoLineText(text, x, y, maxWidth, lineHeight, fontSize, weight) {
         const str = stripEmoji(text);
         const fontWeight = weight || "normal";
@@ -455,7 +470,6 @@
         "normal"
       );
     } else if (souvenirCountry) {
-      /* クリア時：獲得したご当地お土産カード */
       ctx.fillStyle = "#b45309";
       fillRoundRect(ctx, 650, 156, 484, 46, 10);
       ctx.fillStyle = "#ffffff";
@@ -523,7 +537,6 @@
         "normal"
       );
     } else {
-      /* 汎用メッセージカード */
       ctx.fillStyle = "#0f2942";
       fillRoundRect(ctx, 650, 156, 484, 46, 10);
       ctx.fillStyle = "#ffffff";
@@ -538,7 +551,7 @@
       ctx.fillText("全197カ国の国旗と地理をマスターしよう", 892, 370);
       ctx.fillStyle = "#334155";
       ctx.font = "bold 20px " + FONT_STACK;
-      ctx.fillText("学習モード・本戦・逆トロッコでスタンプ獲得", 892, 425);
+      ctx.fillText("学習モード・本戦・地理マスター検定に挑戦", 892, 425);
     }
 
     let dataUrl = "";
