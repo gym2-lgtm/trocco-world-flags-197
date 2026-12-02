@@ -865,7 +865,8 @@
     const member = getActiveMember();
     showScreen("screen-passport");
 
-    if (global.TroccoPassport) {
+    function renderPassportView() {
+      if (!global.TroccoPassport) return;
       global.TroccoPassport.renderPassportScreen(
         {
           stamps: member.stamps,
@@ -879,21 +880,46 @@
               return;
             }
             const country = global.CountryData ? global.CountryData.getByCode(code) : null;
-            if (!country || !global.TroccoReport) return;
+            if (!country || !global.TroccoPassport.renderCountryDetailModal) return;
 
-            const modal = document.getElementById("modal-country-detail");
-            const body = document.getElementById("country-detail-modal-body");
-            if (modal && body) {
-              body.innerHTML = global.TroccoReport.renderCountryCardHtml(country, {
-                progress: member.stamps[code] || null
-              });
-              modal.hidden = false;
-            }
+            global.TroccoPassport.renderCountryDetailModal(
+              country,
+              {
+                stamps: member.stamps,
+                souvenirs: member.souvenirs,
+                unlockedGlossary: member.unlockedGlossary
+              },
+              {
+                onUnlockSouvenir: function (unlockedCode, unlockedTermId) {
+                  member.souvenirs[unlockedCode] = true;
+                  if (!member.stamps[unlockedCode]) {
+                    member.stamps[unlockedCode] = {
+                      study: true,
+                      battle: false,
+                      reverse: false,
+                      souvenir: true
+                    };
+                  } else {
+                    member.stamps[unlockedCode].souvenir = true;
+                  }
+                  if (unlockedTermId && member.unlockedGlossary.indexOf(unlockedTermId) === -1) {
+                    member.unlockedGlossary.push(unlockedTermId);
+                  }
+                  saveFamilyStore();
+                  refreshAllProfileUI();
+                  renderPassportView();
+                  showToast("「" + country.name + "」のご当地お土産を解放しました！");
+                },
+                onNotify: showToast
+              }
+            );
           },
           onOpenGlossary: openGlossaryModal
         }
       );
     }
+
+    renderPassportView();
   }
 
   function openRankingScreen() {
