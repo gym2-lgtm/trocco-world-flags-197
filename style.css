@@ -1739,3 +1739,447 @@ button[data-choice] .flag-img {
   max-width: 44px !important;
   max-height: 28px !important;
 }
+/* ==========================================================================
+   地理マスター検定（5級〜五段）＆ 段位バッジスタイル
+   ========================================================================== */
+
+/* 共通段位バッジ（トップバー・プレイヤー選択・ランキング） */
+.rank-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.rank-pill-badge.is-none {
+  background: rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+}
+
+.rank-pill-badge.is-kyu {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.rank-pill-badge.is-dan {
+  background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(180, 83, 9, 0.45);
+}
+
+.family-pill .rank-pill-badge {
+  margin-left: 4px;
+  font-size: 11px;
+  padding: 1px 6px;
+}
+
+/* ホーム画面の「地理マスター検定」ボタン強調 */
+.exam-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border: 2px solid #f59e0b !important;
+  color: #78350f !important;
+}
+
+.exam-nav-btn small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #b45309;
+}
+
+/* 検定画面トップの認定バナー */
+.exam-hero-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.exam-hero-badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.exam-hero-badge.is-none {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.exam-hero-badge.is-kyu {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+.exam-hero-badge.is-dan {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  color: #78350f;
+  border: 1px solid #f59e0b;
+}
+
+.exam-hero-sub {
+  margin: 0;
+  font-size: 14px;
+  color: #334155;
+  font-weight: 700;
+}
+
+/* 級・段位一覧グリッド */
+.exam-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.exam-rank-card {
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 16px;
+  padding: 16px;
+  border: 2px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.exam-rank-card.is-dan-tier {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 45%);
+}
+
+.exam-rank-card.is-passed {
+  border-color: #22c55e;
+}
+
+.exam-rank-card.is-locked {
+  opacity: 0.65;
+  background: #f8fafc;
+}
+
+.exam-rank-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exam-rank-medal {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.exam-rank-medal.is-kyu {
+  background: #0284c7;
+}
+
+.exam-rank-medal.is-dan {
+  background: linear-gradient(135deg, #d97706 0%, #92400e 100%);
+}
+
+.exam-status-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.exam-status-pill.is-passed {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.exam-status-pill.is-open {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.exam-status-pill.is-locked {
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+.exam-rank-title {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.exam-rank-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+  flex: 1;
+}
+
+.exam-rank-meta {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f2942;
+}
+
+.exam-start-btn {
+  margin-top: 4px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: none;
+  background: #0f2942;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.exam-start-btn:disabled {
+  background: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+/* 検定プレイ画面 */
+.exam-play-card {
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 18px;
+  padding: 20px;
+  margin-top: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.exam-play-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.exam-play-counter {
+  font-size: 14px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.exam-genre-row {
+  margin-bottom: 10px;
+}
+
+.exam-flag-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 12px 0;
+}
+
+.exam-flag-img {
+  width: auto !important;
+  height: auto !important;
+  max-width: min(190px, 54vw) !important;
+  max-height: 118px !important;
+  object-fit: contain !important;
+  border: none !important;
+  border-radius: 3px;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.24)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.32));
+}
+
+.exam-question-text {
+  margin: 10px 0 16px;
+  font-size: 19px;
+  line-height: 1.55;
+  color: #0f172a;
+}
+
+.exam-text-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.exam-text-opt-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exam-text-opt-btn:hover:not(:disabled) {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+
+.exam-flag-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.exam-flag-opt-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 116px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  cursor: pointer;
+}
+
+.exam-opt-flag-img {
+  width: auto !important;
+  height: auto !important;
+  max-width: min(140px, 34vw) !important;
+  max-height: 86px !important;
+  object-fit: contain !important;
+  border: none !important;
+  border-radius: 3px;
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.24));
+}
+
+.exam-opt-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.exam-flag-opt-btn .exam-opt-num {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+.exam-text-opt-btn.is-correct,
+.exam-flag-opt-btn.is-correct {
+  border-color: #16a34a !important;
+  background: #dcfce7 !important;
+}
+
+.exam-text-opt-btn.is-wrong,
+.exam-flag-opt-btn.is-wrong {
+  border-color: #dc2626 !important;
+  background: #fee2e2 !important;
+}
+
+.exam-feedback-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exam-feedback-box.is-correct {
+  background: #f0fdf4;
+  border: 2px solid #22c55e;
+  color: #14532d;
+}
+
+.exam-feedback-box.is-wrong {
+  background: #fef2f2;
+  border: 2px solid #ef4444;
+  color: #7f1d1d;
+}
+
+.exam-feedback-box p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* 検定合格証書カード */
+.exam-certificate-card {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 24px 20px;
+  margin-top: 14px;
+  text-align: center;
+  border: 3px solid #cbd5e1;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.exam-certificate-card.is-passed {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 45%);
+}
+
+.exam-cert-tag {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #0f2942;
+  color: #ffca28;
+}
+
+.exam-cert-title {
+  margin: 12px 0 6px;
+  font-size: 24px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.exam-cert-holder {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.exam-cert-score {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f2942;
+  margin-bottom: 10px;
+}
+
+.exam-cert-score strong {
+  font-size: 32px;
+  color: #b45309;
+}
+
+.exam-cert-desc {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #334155;
+}
