@@ -1,146 +1,175 @@
 /* ==========================================================================
    js/exam.js
    トロッコアドベンチャー：ワールドフラッグ197
-   地理マスター検定エンジン（5級〜五段 全10段階・4択試験・合格証発行）
+   地理マスター検定エンジン（5級〜五段 全10段階）
    ========================================================================== */
 
 (function (global) {
   "use strict";
 
-  const EXAM_RANKS = [
+  const RANKS = [
     {
-      id: "kyu5",
       index: 0,
+      id: "kyu5",
       name: "5級",
-      rubyAll: "5きゅう",
-      color: "#0284c7",
+      rubyName: "5きゅう",
+      title: "世界の国旗・入門",
       passScore: 8,
-      total: 10,
-      maxStage: 5,
-      genres: ["flag_to_name", "name_to_flag", "capital", "region"],
-      useSimilarDummy: false,
-      desc: "世界の主要国（アジア・中東・欧州入口）の国旗・地域・首都の基本問題"
+      totalQuestions: 10,
+      tier: "kyu",
+      descAll: "アジアや せかいの ゆうめいな くにの こっき・ちいきを まなぶ テスト",
+      descHard: "アジアや 世界の 有名な国の 国旗・地域を 試す入門検定",
+      descNone: "アジアおよび世界の主要国の国旗・地域を問う入門検定"
     },
     {
-      id: "kyu4",
       index: 1,
+      id: "kyu4",
       name: "4級",
-      rubyAll: "4きゅう",
-      color: "#0d9488",
+      rubyName: "4きゅう",
+      title: "世界の国旗と首都・基礎",
       passScore: 8,
-      total: 10,
-      maxStage: 10,
-      genres: ["flag_to_name", "name_to_flag", "capital", "region", "area"],
-      useSimilarDummy: false,
-      desc: "アジア・ヨーロッパ・北中米（全100カ国）の国旗・首都・日本との広さ比較"
+      totalQuestions: 10,
+      tier: "kyu",
+      descAll: "せかいの おもな くにの こっきと しゅと（ちゅうしんの まち）の テスト",
+      descHard: "世界の おもな国の 国旗と 首都（中心のまち）の 基礎検定",
+      descNone: "世界の主要国の国旗と首都の基礎知識を問う検定"
     },
     {
-      id: "kyu3",
       index: 2,
+      id: "kyu3",
       name: "3級",
-      rubyAll: "3きゅう",
-      color: "#16a34a",
+      rubyName: "3きゅう",
+      title: "世界の地域と広さ・気候",
       passScore: 8,
-      total: 10,
-      maxStage: 15,
-      genres: ["flag_to_name", "name_to_flag", "capital", "area", "product"],
-      useSimilarDummy: false,
-      desc: "南米・オセアニアを加えた150カ国の国旗・首都・広さ・おもな産業"
+      totalQuestions: 10,
+      tier: "kyu",
+      descAll: "ちいき・にほんとの おおきさ・てんきの とくちょうが わかる テスト",
+      descHard: "地域・日本との広さ比べ・気候の特徴を 問う検定",
+      descNone: "世界各地域の位置・国土面積の比較・気候区分を問う検定"
     },
     {
-      id: "kyu2",
       index: 3,
+      id: "kyu2",
       name: "2級",
-      rubyAll: "2きゅう",
-      color: "#65a30d",
+      rubyName: "2きゅう",
+      title: "世界の産業と国旗の由来",
       passScore: 8,
-      total: 10,
-      maxStage: 20,
-      genres: ["flag_to_name", "name_to_flag", "capital", "product", "climate"],
-      useSimilarDummy: false,
-      desc: "全197カ国が対象！世界中の国旗・首都・特産品・気候の特徴"
+      totalQuestions: 10,
+      tier: "kyu",
+      descAll: "とれるもの・さんぎょうや、こっきの デザインに こめられた いみの テスト",
+      descHard: "特産品・産業や、国旗のデザインに こめられた 意味の検定",
+      descNone: "各国の主要産業・輸出品および国旗デザインの由来を問う検定"
     },
     {
-      id: "kyu1",
       index: 4,
+      id: "kyu1",
       name: "1級",
-      rubyAll: "1きゅう",
-      color: "#ca8a04",
+      rubyName: "1きゅう",
+      title: "全197カ国 総合地理マスター",
       passScore: 8,
-      total: 10,
-      maxStage: 20,
-      genres: ["capital", "product", "climate", "area", "geo_trait"],
-      useSimilarDummy: true,
-      desc: "全197カ国の気候区分・特産品・首都・地理的特徴を問う上級検定"
+      totalQuestions: 10,
+      tier: "kyu",
+      descAll: "ぜんぶの 197カ国から しゅと・ちいき・とくさん・てんきが 出る テスト",
+      descHard: "全197カ国から 首都・地域・特産品・気候が 出題される総合検定",
+      descNone: "全197カ国を対象に首都・地域・産業・気候を総合的に問う上級検定"
     },
     {
-      id: "dan1",
       index: 5,
+      id: "dan1",
       name: "初段",
-      rubyAll: "しょだん",
-      color: "#d97706",
+      rubyName: "しょだん",
+      title: "地形の達人・内陸国と島国",
       passScore: 8,
-      total: 10,
-      maxStage: 20,
-      genres: ["flag_to_name", "name_to_flag", "geo_trait", "climate", "capital"],
-      useSimilarDummy: true,
-      desc: "内陸国・島国・赤道直下など地理の知識とそっくり国旗の見分け"
+      totalQuestions: 10,
+      tier: "dan",
+      descAll: "うみの ない「ないりくこく」や「しまぐに」など ちけいを みぬく 段位しけん",
+      descHard: "海のない「内陸国」や「島国」など 地形の特徴を 見抜く段位試験",
+      descNone: "内陸国・島国・群島国家など世界の地形的特徴を見極める段位試験"
     },
     {
-      id: "dan2",
       index: 6,
+      id: "dan2",
       name: "二段",
-      rubyAll: "にだん",
-      color: "#ea580c",
+      rubyName: "にだん",
+      title: "地球儀の眼・緯度と気候帯",
       passScore: 8,
-      total: 10,
-      maxStage: 20,
-      genres: ["flag_to_name", "name_to_flag", "capital", "product", "geo_trait"],
-      useSimilarDummy: true,
-      desc: "激似国旗ペアの徹底識別と全197カ国の首都・産業マスター試験"
+      totalQuestions: 10,
+      tier: "dan",
+      descAll: "せきどう・みなみはんきゅう・きたの くになど ちきゅうの ばしょを 当てる 段位しけん",
+      descHard: "赤道直下・南半球・高緯度地域など 地球上の位置を 問う段位試験",
+      descNone: "赤道通過国・南半球・高緯度地域とケッペン気候区分を問う段位試験"
     },
     {
-      id: "dan3",
       index: 7,
+      id: "dan3",
       name: "三段",
-      rubyAll: "さんだん",
-      color: "#dc2626",
+      rubyName: "さんだん",
+      title: "ミニ国家と世界の地理豆知識",
       passScore: 8,
-      total: 10,
-      maxStage: 20,
-      genres: ["flag_to_name", "name_to_flag", "capital", "climate", "geo_trait", "area"],
-      useSimilarDummy: true,
-      desc: "ミニ国家・太平洋の島々・アフリカの難関国旗と地理知識の総合試験"
+      totalQuestions: 10,
+      tier: "dan",
+      descAll: "せかいの ちいさな ミニこっかや、そのくに ならではの まめちしき 段位しけん",
+      descHard: "世界の小さな ミニ国家や、その国ならではの 地理豆知識の段位試験",
+      descNone: "世界のミニ国家および各国の地理的・文化的トリビアを問う段位試験"
     },
     {
-      id: "dan4",
       index: 8,
+      id: "dan4",
       name: "四段",
-      rubyAll: "よんだん",
-      color: "#be123c",
+      rubyName: "よんだん",
+      title: "激似国旗ペア 完全識別試験",
       passScore: 8,
-      total: 10,
-      maxStage: 20,
-      genres: ["flag_to_name", "name_to_flag", "capital", "product", "climate", "geo_trait", "area"],
-      useSimilarDummy: true,
-      desc: "全197カ国・全ジャンルから容赦なく出題される超難関ミックス試験"
+      totalQuestions: 10,
+      tier: "dan",
+      descAll: "そっくりな 4まいの こっきの なかから ただしい 1まいを えらぶ ちょうむず 段位しけん",
+      descHard: "よく似た 4枚の国旗の中から 正しい1枚を 見分ける超難関試験",
+      descNone: "酷似する国旗ペア・類似配色旗の中から正確な1枚を識別する高難度試験"
     },
     {
-      id: "dan5",
       index: 9,
+      id: "dan5",
       name: "五段",
-      rubyAll: "ごだん",
-      color: "#7e22ce",
+      rubyName: "ごだん",
+      title: "ワールドフラッグ197 究極グランドマスター",
       passScore: 9,
-      total: 10,
-      maxStage: 20,
-      genres: ["flag_to_name", "name_to_flag", "capital", "product", "climate", "geo_trait", "area"],
-      useSimilarDummy: true,
-      desc: "最高峰の地理マスター認定試験（10問中9問以上正解で五段合格）"
+      totalQuestions: 10,
+      tier: "dan",
+      descAll: "10もん中 9もん せいかいで ごうかく！ ぜんはんいから 出る さいこうほう しけん",
+      descHard: "10問中 9問正解で合格！ 全範囲から出題される 最高峰の段位試験",
+      descNone: "10問中9問以上正解で合格となる、全197カ国・全分野網羅の最高峰試験"
     }
   ];
 
-  const CLIMATE_LABELS = {
+  const LANDLOCKED_CODES = new Set([
+    "mn", "la", "np", "bt", "kz", "uz", "kg", "tj", "tm", "am", "az", "af",
+    "ch", "at", "lu", "cz", "sk", "hu", "by", "md", "rs", "mk", "xk", "sm",
+    "va", "li", "ad", "bo", "py", "et", "ss", "ug", "rw", "bi", "ls", "sz",
+    "zw", "zm", "mw", "cf", "td", "ml", "bf", "ne"
+  ]);
+
+  const ISLAND_CODES = new Set([
+    "jp", "id", "ph", "sg", "bn", "tl", "lk", "mv", "bh", "cy",
+    "gb", "ie", "is", "mt",
+    "cu", "jm", "ht", "do", "bs", "tt", "bb", "lc", "vc", "gd", "ag", "dm", "kn",
+    "nz", "pg", "fj", "sb", "vu", "ws", "to", "fm", "pw", "mh", "ki", "tv", "nr", "ck", "nu",
+    "mg", "mu", "sc", "km", "st", "cv"
+  ]);
+
+  const EQUATOR_CODES = new Set([
+    "ec", "co", "br", "st", "ga", "cg", "cd", "ug", "ke", "so", "mv", "id", "ki",
+    "sg", "my", "bn", "pw", "nr", "sc", "gq", "cm", "cf", "ss", "rw", "bi", "tz",
+    "sl", "lr", "ci", "gh", "tg", "bj", "ng"
+  ]);
+
+  const MICROSTATE_CODES = new Set([
+    "va", "mc", "nr", "tv", "sm", "li", "mh", "kn", "mv", "mt", "gd", "vc",
+    "bb", "ag", "sc", "pw", "ad", "lc", "fm", "sg", "to", "dm", "bh", "ki",
+    "st", "km", "mu", "lu"
+  ]);
+
+  const JAPAN_AREA_KM2 = 377975;
+
+  const CLIMATE_GROUPS = {
     rainforest: {
       codes: ["Af"],
       all: "1ねんじゅう あつくて、まいにちのように つよい雨が ふる",
@@ -155,8 +184,8 @@
     },
     savanna: {
       codes: ["Aw"],
-      all: "1ねんじゅう あつく、雨のきせつと かわくきせつが ある",
-      hard: "1年じゅう 暑く、雨季と乾季が はっきり分かれる",
+      all: "1ねんじゅう あつく、雨がたくさんふる季節と かわく季節が ある",
+      hard: "1年じゅう 暑く、雨が多い季節と かわく季節が はっきり分かれる",
       none: "一年中高温で、雨季と乾季がはっきり分かれる（サバナ気候）"
     },
     desert: {
@@ -187,19 +216,19 @@
       codes: ["Csa", "Csb"],
       all: "夏は カラッと はれて かわき、冬に 雨が ふる",
       hard: "夏は カラッと 晴れてかわき、冬に 雨がふる",
-      none: "夏は晴れて乾燥し、冬に雨が降る（地中海性気候）"
+      none: "夏は晴れて乾燥し、冬は温暖で雨が降る（地中海性気候）"
     },
     highland_cw: {
       codes: ["Cwa", "Cwb"],
       all: "夏に 雨が 多くて、冬は はれて かわく てんき",
       hard: "夏に 雨が多く、冬は 晴れて かわく気候",
-      none: "夏に雨が多く、冬は晴れて乾燥する（温暖冬季少雨気候）"
+      none: "夏に雨が多く、冬は晴れて乾燥する温帯の気候（温暖冬季少雨気候）"
     },
     subarctic: {
       codes: ["Dfa", "Dfb", "Dfc", "Dsa", "Dsb", "Dwa"],
       all: "冬が とても さむく、雪や こおりが おおい 季節が ある",
       hard: "冬が とても寒く、雪や 氷に おおわれる季節が ある",
-      none: "冬は氷点下の厳しい寒さとなり、雪や針葉樹の森が広がる（亜寒帯・冷帯）"
+      none: "冬は氷点下の厳しい寒さとなり、雪や針葉樹林が広がる（亜寒帯気候）"
     },
     polar: {
       codes: ["ET", "EF"],
@@ -260,7 +289,15 @@
     }
   ];
 
-  const JAPAN_AREA_KM2 = 377975;
+  const REGION_LABELS_ALL = {
+    "アジア": "アジア",
+    "中東": "ちゅうとう（中東）",
+    "ヨーロッパ": "ヨーロッパ",
+    "北中米": "きた・ちゅうべい（北中米）",
+    "南米": "なんべい（南米）",
+    "オセアニア": "オセアニア",
+    "アフリカ": "アフリカ"
+  };
 
   function getRubyMode() {
     const mode = document.body ? document.body.getAttribute("data-ruby-mode") : "hard";
@@ -302,57 +339,65 @@
     return arr;
   }
 
-  /* ----------------------------------------------------------------------
-     メンバーの段位情報取得（他画面・シェアカード共通API）
-     ---------------------------------------------------------------------- */
-  function normalizeExamRecord(member) {
-    const raw = (member && member.exam) || {};
-    return {
-      highestRankIndex: typeof raw.highestRankIndex === "number" ? raw.highestRankIndex : -1,
-      passedRanks: raw.passedRanks && typeof raw.passedRanks === "object" ? raw.passedRanks : {},
-      bestScores: raw.bestScores && typeof raw.bestScores === "object" ? raw.bestScores : {}
-    };
-  }
-
-  function getMemberRankBadge(member) {
-    const ex = normalizeExamRecord(member);
-    if (ex.highestRankIndex >= 0 && ex.highestRankIndex < EXAM_RANKS.length) {
-      const r = EXAM_RANKS[ex.highestRankIndex];
-      return {
-        hasRank: true,
-        index: r.index,
-        id: r.id,
-        name: r.name,
-        color: r.color
-      };
-    }
-    return {
-      hasRank: false,
-      index: -1,
-      id: "none",
-      name: "見習い",
-      color: "#64748b"
-    };
-  }
-
-  /* ----------------------------------------------------------------------
-     問題生成ヘルパー
-     ---------------------------------------------------------------------- */
-  function formatCountryLabel(country) {
-    const mode = getRubyMode();
-    if (mode === "all" && country.kana && country.kana !== country.name) {
+  function formatCountryName(country) {
+    if (!country) return "";
+    if (getRubyMode() === "all" && country.kana && country.kana !== country.name) {
       return country.name + "（" + country.kana + "）";
     }
     return country.name;
   }
 
-  function findClimateKey(koppen) {
-    const code = String(koppen || "Cfa").trim();
-    const keys = Object.keys(CLIMATE_LABELS);
+  function formatRegion(region) {
+    if (getRubyMode() === "all" && REGION_LABELS_ALL[region]) {
+      return REGION_LABELS_ALL[region];
+    }
+    return region;
+  }
+
+  function normalizeExamRecord(rawExam) {
+    const src = rawExam && typeof rawExam === "object" ? rawExam : {};
+    const highestRankIndex =
+      typeof src.highestRankIndex === "number" ? src.highestRankIndex : -1;
+    return {
+      highestRankIndex: highestRankIndex,
+      passedRanks: Object.assign({}, src.passedRanks || {}),
+      bestScores: Object.assign({}, src.bestScores || {})
+    };
+  }
+
+  function getMemberRankInfo(member) {
+    const exam = normalizeExamRecord(member && member.exam);
+    const idx = exam.highestRankIndex;
+    if (idx < 0 || idx >= RANKS.length) {
+      return {
+        hasRank: false,
+        index: -1,
+        name: "未受検",
+        shortLabel: "検定未受検",
+        tier: "none",
+        nextRank: RANKS[0],
+        exam: exam
+      };
+    }
+    const rankObj = RANKS[idx];
+    const nextObj = idx + 1 < RANKS.length ? RANKS[idx + 1] : null;
+    return {
+      hasRank: true,
+      index: idx,
+      name: rankObj.name,
+      shortLabel: rankObj.name,
+      title: rankObj.title,
+      tier: rankObj.tier,
+      nextRank: nextObj,
+      exam: exam
+    };
+  }
+
+  function findClimateGroupKey(koppenCode) {
+    const code = String(koppenCode || "Cfa").trim();
+    const keys = Object.keys(CLIMATE_GROUPS);
     for (let i = 0; i < keys.length; i++) {
-      if (CLIMATE_LABELS[keys[i]].codes.indexOf(code) !== -1) {
-        return keys[i];
-      }
+      if (CLIMATE_GROUPS[keys[i]].codes.indexOf(code) !== -1) return keys[i];
     }
     const major = code.charAt(0).toUpperCase();
     if (major === "A") return "rainforest";
@@ -369,751 +414,809 @@
     const ratio = area / JAPAN_AREA_KM2;
     for (let i = 0; i < AREA_BUCKETS.length; i++) {
       const b = AREA_BUCKETS[i];
-      if (ratio >= b.minRatio && ratio < b.maxRatio) {
-        return b;
-      }
+      if (ratio >= b.minRatio && ratio < b.maxRatio) return b;
     }
     return null;
   }
 
-  function pickDummyCountries(target, pool, count, preferSimilar) {
-    const chosen = [];
+  function pickDistractorCountries(target, pool, count, preferSimilar) {
+    const result = [];
     const used = new Set([target.code]);
 
-    if (preferSimilar && Array.isArray(target.similar) && target.similar.length > 0 && global.CountryData) {
+    if (preferSimilar && Array.isArray(target.similar)) {
       shuffleArray(target.similar).forEach(function (simCode) {
-        if (chosen.length >= count) return;
-        if (used.has(simCode)) return;
-        const simC = global.CountryData.getByCode(simCode);
-        if (simC) {
-          used.add(simC.code);
-          chosen.push(simC);
+        if (result.length >= count) return;
+        const found = pool.find(function (c) { return c.code === simCode; });
+        if (found && !used.has(found.code)) {
+          used.add(found.code);
+          result.push(found);
         }
       });
     }
 
-    const sameRegion = shuffleArray(
-      pool.filter(function (c) {
-        return !used.has(c.code) && c.region === target.region;
-      })
-    );
-    sameRegion.forEach(function (c) {
-      if (chosen.length >= count) return;
-      used.add(c.code);
-      chosen.push(c);
+    const sameRegion = shuffleArray(pool.filter(function (c) { return c.region === target.region; }));
+    const others = shuffleArray(pool);
+
+    sameRegion.concat(others).forEach(function (c) {
+      if (result.length >= count) return;
+      if (!used.has(c.code)) {
+        used.add(c.code);
+        result.push(c);
+      }
     });
 
-    const others = shuffleArray(
-      pool.filter(function (c) {
-        return !used.has(c.code);
-      })
-    );
-    others.forEach(function (c) {
-      if (chosen.length >= count) return;
-      used.add(c.code);
-      chosen.push(c);
-    });
-
-    return chosen.slice(0, count);
+    return result;
   }
 
-  function buildSingleExamQuestion(target, rankCfg, allCountries, poolCountries) {
+  function makeQuestion(type, target, allCountries) {
+    const cName = formatCountryName(target);
     const mode = getRubyMode();
-    const cLabel = formatCountryLabel(target);
-    const availableGenres = rankCfg.genres.slice();
-    const chosenGenre = availableGenres[Math.floor(Math.random() * availableGenres.length)];
 
-    /* 1. 国旗 → 国名（4択） */
-    if (chosenGenre === "flag_to_name") {
-      const dummies = pickDummyCountries(target, poolCountries, 3, rankCfg.useSimilarDummy);
-      if (dummies.length === 3) {
-        return {
-          type: "flag_to_name",
-          badge: pickText("こっき クイズ", "国旗クイズ", "国旗識別"),
-          country: target,
-          flagUrl: target.flagUrl,
-          question: pickText(
-            "この こっきの くには どれかな？",
-            "この国旗の国は どれかな？",
-            "この国旗の国名として正しいものはどれ？"
-          ),
-          options: shuffleArray(
-            [{ text: formatCountryLabel(target), isCorrect: true }].concat(
-              dummies.map(function (d) {
-                return { text: formatCountryLabel(d), isCorrect: false };
-              })
-            )
-          ),
-          explanation: stripEmoji(target.flagTip) || target.name + "の国旗です。"
-        };
-      }
-    }
-
-    /* 2. 国名 → 国旗4択 */
-    if (chosenGenre === "name_to_flag") {
-      const dummies = pickDummyCountries(target, poolCountries, 3, rankCfg.useSimilarDummy);
-      if (dummies.length === 3) {
-        return {
-          type: "name_to_flag",
-          badge: pickText("こっき えらび", "国旗えらび", "国旗選択"),
-          country: target,
-          flagUrl: null,
-          question: pickText(
-            "「" + cLabel + "」の こっきは どれかな？",
-            "「" + cLabel + "」の国旗は どれかな？",
-            "「" + target.name + "」の国旗として正しいものはどれ？"
-          ),
-          options: shuffleArray(
-            [{ text: target.name, flagUrl: target.flagUrl, isCorrect: true }].concat(
-              dummies.map(function (d) {
-                return { text: d.name, flagUrl: d.flagUrl, isCorrect: false };
-              })
-            )
-          ),
-          explanation: stripEmoji(target.flagTip) || target.name + "の国旗です。"
-        };
-      }
-    }
-
-    /* 3. 首都4択 */
-    if (chosenGenre === "capital" && target.capital) {
-      const usedCaps = new Set([target.capital]);
-      const dummyCaps = [];
-      const candidates = shuffleArray(poolCountries.concat(allCountries));
-      for (let i = 0; i < candidates.length && dummyCaps.length < 3; i++) {
-        const cap = candidates[i].capital;
-        if (cap && !usedCaps.has(cap)) {
-          usedCaps.add(cap);
-          dummyCaps.push(cap);
-        }
-      }
-      if (dummyCaps.length === 3) {
-        return {
-          type: "capital",
-          badge: pickText("しゅと クイズ", "首都クイズ", "首都問題"),
-          country: target,
-          flagUrl: target.flagUrl,
-          question: pickText(
-            cLabel + " の しゅとは どこかな？",
-            cLabel + "の 首都（しゅと）は どこかな？",
-            target.name + "の首都はどこ？"
-          ),
-          options: shuffleArray(
-            [{ text: target.capital, isCorrect: true }].concat(
-              dummyCaps.map(function (cap) {
-                return { text: cap, isCorrect: false };
-              })
-            )
-          ),
-          explanation: target.name + "の首都は「" + target.capital + "」です。"
-        };
-      }
-    }
-
-    /* 4. 地域4択 */
-    if (chosenGenre === "region") {
-      const allRegions = ["アジア", "中東", "ヨーロッパ", "北中米", "南米", "オセアニア", "アフリカ"];
-      const dummyRegions = shuffleArray(
-        allRegions.filter(function (r) {
-          return r !== target.region;
-        })
-      ).slice(0, 3);
+    if (type === "flag_to_name") {
+      const dummies = pickDistractorCountries(target, allCountries, 3, true);
+      if (dummies.length < 3) return null;
       return {
-        type: "region",
-        badge: pickText("ちいき クイズ", "地域クイズ", "地域区分"),
+        type: type,
+        badge: pickText("こっき もんだい", "国旗問題", "国旗識別"),
         country: target,
-        flagUrl: target.flagUrl,
-        question: pickText(
-          cLabel + " は どの ちいきに あるかな？",
-          cLabel + "は 世界の どの地域に あるかな？",
-          target.name + "は世界のどの地域に位置する？"
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          "この こっきの くには どれかな？",
+          "この国旗の 国名は どれかな？",
+          "この国旗の国名として正しいものはどれ？"
         ),
         options: shuffleArray(
-          [{ text: target.region, isCorrect: true }].concat(
-            dummyRegions.map(function (r) {
-              return { text: r, isCorrect: false };
-            })
+          [{ text: cName, isCorrect: true }].concat(
+            dummies.map(function (d) { return { text: formatCountryName(d), isCorrect: false }; })
           )
         ),
-        explanation: target.name + "は「" + target.region + "」地域にあります。"
+        explanation: stripEmoji(target.flagTip) || (cName + "の国旗です。")
       };
     }
 
-    /* 5. 特産品・産業4択 */
-    if (chosenGenre === "product" && target.product) {
+    if (type === "name_to_flag") {
+      const dummies = pickDistractorCountries(target, allCountries, 3, true);
+      if (dummies.length < 3) return null;
+      return {
+        type: type,
+        badge: pickText("こっき みわけ", "国旗見分け", "国旗選択"),
+        country: target,
+        showFlag: false,
+        optionMode: "flag",
+        prompt: pickText(
+          "「" + cName + "」 の こっきは どれかな？",
+          "「" + cName + "」の国旗は どれかな？",
+          "「" + target.name + "」の国旗として正しいものはどれ？"
+        ),
+        options: shuffleArray(
+          [{ text: cName, flagUrl: target.flagUrl, isCorrect: true }].concat(
+            dummies.map(function (d) {
+              return { text: formatCountryName(d), flagUrl: d.flagUrl, isCorrect: false };
+            })
+          )
+        ),
+        explanation: stripEmoji(target.flagTip) || (cName + "の国旗の特徴です。")
+      };
+    }
+
+    if (type === "capital" && target.capital) {
+      const usedCaps = new Set([target.capital]);
+      const dummies = [];
+      pickDistractorCountries(target, allCountries, 12, false).forEach(function (c) {
+        if (dummies.length >= 3) return;
+        if (c.capital && !usedCaps.has(c.capital)) {
+          usedCaps.add(c.capital);
+          dummies.push(c.capital);
+        }
+      });
+      if (dummies.length < 3) return null;
+      return {
+        type: type,
+        badge: pickText("しゅと もんだい", "首都問題", "首都"),
+        country: target,
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          cName + " の しゅと（ちゅうしんの まち）は どこかな？",
+          cName + "の 首都（中心のまち）は どこかな？",
+          target.name + "の首都はどこ？"
+        ),
+        options: shuffleArray(
+          [{ text: target.capital, isCorrect: true }].concat(
+            dummies.map(function (cap) { return { text: cap, isCorrect: false }; })
+          )
+        ),
+        explanation: pickText(
+          cName + " の しゅとは 「" + target.capital + "」 だよ！",
+          cName + "の 首都は「" + target.capital + "」です。",
+          target.name + "の首都は「" + target.capital + "」です。"
+        )
+      };
+    }
+
+    if (type === "region") {
+      const allRegions = ["アジア", "中東", "ヨーロッパ", "北中米", "南米", "オセアニア", "アフリカ"];
+      const dummyRegs = shuffleArray(allRegions.filter(function (r) { return r !== target.region; })).slice(0, 3);
+      return {
+        type: type,
+        badge: pickText("ちいき もんだい", "地域問題", "所属地域"),
+        country: target,
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          cName + " は せかいの どの ちいきに あるかな？",
+          cName + "は 世界の どの地域に あるかな？",
+          target.name + "は世界のどの地域に位置する？"
+        ),
+        options: shuffleArray(
+          [{ text: formatRegion(target.region), isCorrect: true }].concat(
+            dummyRegs.map(function (r) { return { text: formatRegion(r), isCorrect: false }; })
+          )
+        ),
+        explanation: pickText(
+          cName + " は 「" + formatRegion(target.region) + "」 に あるよ！",
+          cName + "は「" + target.region + "」に位置する国です。",
+          target.name + "は「" + target.region + "」地域にある国です。"
+        )
+      };
+    }
+
+    if (type === "product" && target.product) {
       const cleanProd = stripEmoji(target.product);
       const usedProds = new Set([cleanProd]);
       const dummyProds = [];
-      shuffleArray(allCountries).forEach(function (other) {
+      shuffleArray(allCountries).forEach(function (c) {
         if (dummyProds.length >= 3) return;
-        const p = stripEmoji(other.product);
+        const p = stripEmoji(c.product);
         if (p && !usedProds.has(p)) {
           usedProds.add(p);
           dummyProds.push(p);
         }
       });
-      if (dummyProds.length === 3) {
-        return {
-          type: "product",
-          badge: pickText("さんぎょう・とくさん", "産業・特産クイズ", "産業・輸出品"),
-          country: target,
-          flagUrl: target.flagUrl,
-          question: pickText(
-            cLabel + " で ゆうめいな もの・さんぎょうは どれかな？",
-            cLabel + "の おもな特産・産業は どれかな？",
-            target.name + "の主な産業・輸出品として正しいものはどれ？"
-          ),
-          options: shuffleArray(
-            [{ text: cleanProd, isCorrect: true }].concat(
-              dummyProds.map(function (p) {
-                return { text: p, isCorrect: false };
-              })
-            )
-          ),
-          explanation: target.name + "の主な産業・特産品は「" + cleanProd + "」です。"
-        };
-      }
+      if (dummyProds.length < 3) return null;
+      return {
+        type: type,
+        badge: pickText("さんぎょう・とくさん", "産業・特産品", "産業・輸出品"),
+        country: target,
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          cName + " で ゆうめいな とれるもの・さんぎょうは どれかな？",
+          cName + "の 主な産業・特産品として 正しいのは どれかな？",
+          target.name + "の主な産業・輸出品として正しいものはどれ？"
+        ),
+        options: shuffleArray(
+          [{ text: cleanProd, isCorrect: true }].concat(
+            dummyProds.map(function (p) { return { text: p, isCorrect: false }; })
+          )
+        ),
+        explanation: pickText(
+          cName + " では 「" + cleanProd + "」 が さかん だよ！",
+          cName + "の 主な産業・特産品は「" + cleanProd + "」です。",
+          target.name + "の主な産業・輸出品は「" + cleanProd + "」です。"
+        )
+      };
     }
 
-    /* 6. 気候4択 */
-    if (chosenGenre === "climate") {
-      const cKey = findClimateKey(target.koppen);
-      const cObj = CLIMATE_LABELS[cKey];
-      const otherKeys = shuffleArray(
-        Object.keys(CLIMATE_LABELS).filter(function (k) {
-          return k !== cKey;
-        })
-      ).slice(0, 3);
+    if (type === "climate") {
+      const cKey = findClimateGroupKey(target.koppen);
+      const group = CLIMATE_GROUPS[cKey];
+      const otherKeys = shuffleArray(Object.keys(CLIMATE_GROUPS).filter(function (k) { return k !== cKey; })).slice(0, 3);
       return {
-        type: "climate",
-        badge: pickText("きこう クイズ", "気候クイズ", "気候区分"),
+        type: type,
+        badge: pickText("てんき・きこう", "天気・気候", "気候区分"),
         country: target,
-        flagUrl: target.flagUrl,
-        question: pickText(
-          cLabel + " の てんき・きこうの とくちょうは どれかな？",
-          cLabel + "の 気候の特徴として 正しいのは どれかな？",
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          cName + " の てんき・きせつの とくちょうは どれかな？",
+          cName + "の 気候の特徴として 正しいのは どれかな？",
           target.name + "の気候の特徴として最も適切なものはどれ？"
         ),
         options: shuffleArray(
-          [{ text: cObj[mode], isCorrect: true }].concat(
-            otherKeys.map(function (k) {
-              return { text: CLIMATE_LABELS[k][mode], isCorrect: false };
-            })
+          [{ text: group[mode], isCorrect: true }].concat(
+            otherKeys.map(function (k) { return { text: CLIMATE_GROUPS[k][mode], isCorrect: false }; })
           )
         ),
-        explanation: target.name + "の気候は「" + stripEmoji(target.climate) + "」です。"
+        explanation: pickText(
+          cName + " は 「" + group[mode] + "」 くに だよ！",
+          cName + "の気候は「" + stripEmoji(target.climate) + "」で、" + group[mode] + "。",
+          target.name + "の気候は" + stripEmoji(target.climate) + "（" + target.koppen + "）です。"
+        )
       };
     }
 
-    /* 7. 日本との広さ比較 または 地理タグ（内陸国・島国・赤道・ミニ国家） */
-    const areaBucket = findAreaBucket(target.code);
-    if ((chosenGenre === "area" || chosenGenre === "geo_trait") && areaBucket) {
-      const dummyBuckets = shuffleArray(
-        AREA_BUCKETS.filter(function (b) {
-          return b.id !== areaBucket.id;
-        })
-      ).slice(0, 3);
+    if (type === "area") {
+      const bucket = findAreaBucket(target.code);
+      if (!bucket) return null;
+      const dummies = shuffleArray(AREA_BUCKETS.filter(function (b) { return b.id !== bucket.id; })).slice(0, 3);
       return {
-        type: "area",
-        badge: pickText("ひろさ くらべ", "広さくらべクイズ", "国土面積比較"),
+        type: type,
+        badge: pickText("ひろさ くらべ", "広さくらべ", "国土面積"),
         country: target,
-        flagUrl: target.flagUrl,
-        question: pickText(
-          cLabel + " の ひろさは、にほんと くらべると どれくらいかな？",
-          cLabel + "の 広さは、日本と くらべると どれくらいかな？",
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          cName + " の ひろさは、にほんと くらべると どれくらいかな？",
+          cName + "の 広さは、日本と くらべると どれくらいかな？",
           target.name + "の国土面積は、日本と比べてどのくらい？"
         ),
         options: shuffleArray(
-          [{ text: areaBucket[mode], isCorrect: true }].concat(
-            dummyBuckets.map(function (b) {
-              return { text: b[mode], isCorrect: false };
-            })
+          [{ text: bucket[mode], isCorrect: true }].concat(
+            dummies.map(function (b) { return { text: b[mode], isCorrect: false }; })
           )
         ),
-        explanation: target.name + "の広さは「" + areaBucket[mode] + "」です。"
-      };
-    }
-
-    /* フォールバック：国旗 → 国名 */
-    const fallbackDummies = pickDummyCountries(target, poolCountries, 3, true);
-    return {
-      type: "flag_to_name",
-      badge: pickText("こっき クイズ", "国旗クイズ", "国旗識別"),
-      country: target,
-      flagUrl: target.flagUrl,
-      question: pickText(
-        "この こっきの くには どれかな？",
-        "この国旗の国は どれかな？",
-        "この国旗の国名として正しいものはどれ？"
-      ),
-      options: shuffleArray(
-        [{ text: formatCountryLabel(target), isCorrect: true }].concat(
-          fallbackDummies.map(function (d) {
-            return { text: formatCountryLabel(d), isCorrect: false };
-          })
+        explanation: pickText(
+          cName + " の ひろさは 「" + bucket[mode] + "」 だよ！",
+          cName + "の国土の広さは「" + bucket[mode] + "」です。",
+          target.name + "の国土の広さは「" + bucket[mode] + "」です。"
         )
-      ),
-      explanation: stripEmoji(target.flagTip) || target.name + "の国旗です。"
-    };
+      };
+    }
+
+    if (type === "flag_tip" && target.flagTip) {
+      const dummies = pickDistractorCountries(target, allCountries, 3, true);
+      if (dummies.length < 3) return null;
+      const tipText = stripEmoji(target.flagTip);
+      return {
+        type: type,
+        badge: pickText("こっきの ひみつ", "国旗の由来", "国旗デザイン"),
+        country: target,
+        showFlag: false,
+        optionMode: "text",
+        prompt: pickText(
+          "つぎの せつめいに あてはまる こっきの くには どこ？\n「" + tipText + "」",
+          "次の説明にあてはまる 国旗の国は どこ？\n「" + tipText + "」",
+          "次の説明に該当する国旗の国はどれ？\n「" + tipText + "」"
+        ),
+        options: shuffleArray(
+          [{ text: cName, isCorrect: true }].concat(
+            dummies.map(function (d) { return { text: formatCountryName(d), isCorrect: false }; })
+          )
+        ),
+        explanation: pickText(
+          "せいかいは 「" + cName + "」 だよ！",
+          "正解は「" + cName + "」の国旗です。",
+          "正解は「" + target.name + "」の国旗です。"
+        )
+      };
+    }
+
+    if (type === "geo_trait") {
+      const lat = Number(target.lat);
+      const hasLat = Number.isFinite(lat);
+      const traitDefs = [
+        {
+          id: "landlocked",
+          has: LANDLOCKED_CODES.has(target.code),
+          all: "まわりが ぜんぶ りく（うみが ない ないりくこく）",
+          hard: "海に面していない「内陸国（ないりくこく）」",
+          none: "海に面していない内陸国である"
+        },
+        {
+          id: "island",
+          has: ISLAND_CODES.has(target.code),
+          all: "まわりが うみの しまぐに（しま で できている）",
+          hard: "まわりを 海にかこまれた「島国（しまぐに）」",
+          none: "海に囲まれた島国・群島国家である"
+        },
+        {
+          id: "equator",
+          has: EQUATOR_CODES.has(target.code),
+          all: "せきどう（ちきゅうの まんなか）の ちかくに ある",
+          hard: "赤道（地球のまんなか）の 近くにある",
+          none: "赤道直下・赤道付近に位置する"
+        },
+        {
+          id: "microstate",
+          has: MICROSTATE_CODES.has(target.code),
+          all: "せかいで とくに ちいさな ミニこっか",
+          hard: "世界でも とても小さな「ミニ国家」",
+          none: "面積が非常に小さいミニ国家である"
+        },
+        {
+          id: "highNorth",
+          has: hasLat && lat >= 55,
+          all: "ちきゅうの きたの ほう（ほくい55ど いじょう）に ある",
+          hard: "地球の 北のほう（北緯55度いじょう）にある",
+          none: "北緯55度以上の高緯度地域にある"
+        },
+        {
+          id: "southern",
+          has: hasLat && lat <= -10,
+          all: "せきどうより みなみ（みなみはんきゅう）に ある",
+          hard: "赤道より 南（南半球）にある",
+          none: "赤道より南（南半球）に位置する"
+        }
+      ];
+
+      const trues = traitDefs.filter(function (t) { return t.has; });
+      const falses = traitDefs.filter(function (t) { return !t.has; });
+      if (!trues.length || falses.length < 3) return null;
+
+      const pickedTrue = trues[Math.floor(Math.random() * trues.length)];
+      const pickedFalse = shuffleArray(falses).slice(0, 3);
+      return {
+        type: type,
+        badge: pickText("ちけい・ばしょ", "地形・位置", "地理的特徴"),
+        country: target,
+        showFlag: true,
+        optionMode: "text",
+        prompt: pickText(
+          cName + " の ばしょや ちけいの とくちょうは どれかな？",
+          cName + "の 場所や地形の特徴として 正しいのは どれかな？",
+          target.name + "の位置・地形の特徴として正しいものはどれ？"
+        ),
+        options: shuffleArray(
+          [{ text: pickedTrue[mode], isCorrect: true }].concat(
+            pickedFalse.map(function (f) { return { text: f[mode], isCorrect: false }; })
+          )
+        ),
+        explanation:
+          stripEmoji(target.trivia) ||
+          (cName + "は「" + pickedTrue[mode] + "」という特徴があります。")
+      };
+    }
+
+    return null;
   }
 
-  function generateExamQuestions(rankCfg) {
+  function buildExamQuestions(rankIndex) {
+    const rank = RANKS[rankIndex] || RANKS[0];
     const allCountries = global.CountryData ? global.CountryData.getAll() : [];
-    const pool = allCountries.filter(function (c) {
-      return (c.stage || 1) <= rankCfg.maxStage;
-    });
-    const sourcePool = pool.length >= rankCfg.total ? pool : allCountries;
-    const pickedCountries = shuffleArray(sourcePool).slice(0, rankCfg.total);
+    if (!allCountries.length) return [];
 
-    return pickedCountries.map(function (c, idx) {
-      const q = buildSingleExamQuestion(c, rankCfg, allCountries, sourcePool);
-      q.index = idx;
-      return q;
-    });
-  }
+    let pool = allCountries.slice();
+    let types = ["flag_to_name", "region"];
 
-  /* ----------------------------------------------------------------------
-     検定画面コントローラ（ロビー → 受験中 → 合格証リザルト）
-     ---------------------------------------------------------------------- */
-  let currentMember = null;
-  let currentCallbacks = {};
-  let activeRankCfg = null;
-  let examQuestions = [];
-  let examIndex = 0;
-  let examScore = 0;
-  let examRecords = [];
-
-  function openExamScreen(member, callbacks) {
-    currentMember = member;
-    currentCallbacks = callbacks || {};
-    renderLobbyView();
-  }
-
-  function renderLobbyView() {
-    const lobbyView = document.getElementById("exam-lobby-view");
-    const quizView = document.getElementById("exam-quiz-view");
-    const resultView = document.getElementById("exam-result-view");
-    if (!lobbyView) return;
-
-    lobbyView.hidden = false;
-    if (quizView) quizView.hidden = true;
-    if (resultView) resultView.hidden = true;
-
-    const ex = normalizeExamRecord(currentMember);
-    const badgeInfo = getMemberRankBadge(currentMember);
-
-    const statusBanner = document.getElementById("exam-current-rank-banner");
-    if (statusBanner) {
-      statusBanner.innerHTML =
-        '<div class="exam-holder-row">' +
-        '<div>' +
-        '<span class="exam-holder-caption">' +
-        escapeHtml(currentMember.name) +
-        "さんの現在の認定段位</span>" +
-        '<div class="exam-holder-badge-line">' +
-        '<span class="rank-pill-badge is-large" style="background:' +
-        badgeInfo.color +
-        ';">' +
-        escapeHtml(badgeInfo.name) +
-        "</span>" +
-        '<span class="exam-holder-sub">' +
-        (badgeInfo.index >= 9
-          ? "最高位の「五段」認定済み！"
-          : "次は「" + EXAM_RANKS[badgeInfo.index + 1].name + "」に挑戦できます") +
-        "</span>" +
-        "</div>" +
-        "</div>" +
-        "</div>";
+    if (rankIndex === 0) {
+      pool = allCountries.filter(function (c) { return Number(c.stage) <= 6; });
+      types = ["flag_to_name", "region", "flag_to_name"];
+    } else if (rankIndex === 1) {
+      pool = allCountries.filter(function (c) { return Number(c.stage) <= 10; });
+      types = ["flag_to_name", "capital", "region"];
+    } else if (rankIndex === 2) {
+      types = ["region", "area", "climate", "flag_to_name"];
+    } else if (rankIndex === 3) {
+      types = ["product", "flag_tip", "capital"];
+    } else if (rankIndex === 4) {
+      types = ["flag_to_name", "capital", "region", "product", "climate", "area"];
+    } else if (rankIndex === 5) {
+      const special = allCountries.filter(function (c) {
+        return LANDLOCKED_CODES.has(c.code) || ISLAND_CODES.has(c.code);
+      });
+      if (special.length >= 15) pool = special;
+      types = ["geo_trait", "flag_to_name", "capital"];
+    } else if (rankIndex === 6) {
+      types = ["geo_trait", "climate", "region"];
+    } else if (rankIndex === 7) {
+      const micro = allCountries.filter(function (c) { return MICROSTATE_CODES.has(c.code); });
+      pool = shuffleArray(micro).concat(shuffleArray(allCountries));
+      types = ["flag_tip", "geo_trait", "area", "capital"];
+    } else if (rankIndex === 8) {
+      const sim = allCountries.filter(function (c) {
+        return Array.isArray(c.similar) && c.similar.length > 0;
+      });
+      if (sim.length >= 15) pool = sim;
+      types = ["name_to_flag", "flag_to_name"];
+    } else if (rankIndex === 9) {
+      types = ["name_to_flag", "flag_tip", "geo_trait", "capital", "product", "climate", "area"];
     }
 
-    const gridEl = document.getElementById("exam-rank-grid");
-    if (!gridEl) return;
+    const candidates = shuffleArray(pool);
+    const questions = [];
+    const usedCodes = new Set();
+    let safety = 0;
 
-    gridEl.innerHTML = EXAM_RANKS.map(function (rank) {
-      const isPassed = Boolean(ex.passedRanks[rank.id]);
-      const isUnlocked = rank.index <= ex.highestRankIndex + 1;
-      const best = typeof ex.bestScores[rank.id] === "number" ? ex.bestScores[rank.id] : null;
+    while (questions.length < rank.totalQuestions && safety < 400) {
+      const target = candidates[safety % candidates.length];
+      safety++;
+      if (!target || usedCodes.has(target.code)) continue;
 
-      let stateClass = isPassed ? "is-passed" : isUnlocked ? "is-unlocked" : "is-locked";
-      let statusLabel = isPassed
-        ? "合格済み"
-        : isUnlocked
-        ? "受験可能"
-        : EXAM_RANKS[rank.index - 1].name + "合格で解放";
+      const qType = types[questions.length % types.length];
+      const built =
+        makeQuestion(qType, target, allCountries) ||
+        makeQuestion("flag_to_name", target, allCountries);
 
-      return (
-        '<article class="exam-rank-card ' +
-        stateClass +
-        '">' +
-        '<div class="exam-rank-card-top">' +
-        '<span class="rank-pill-badge" style="background:' +
-        (isUnlocked ? rank.color : "#94a3b8") +
-        ';">' +
-        escapeHtml(rank.name) +
-        "</span>" +
-        '<span class="exam-rank-status">' +
-        escapeHtml(statusLabel) +
-        "</span>" +
-        "</div>" +
-        '<p class="exam-rank-desc">' +
-        escapeHtml(rank.desc) +
-        "</p>" +
-        '<div class="exam-rank-meta">' +
-        "<span>合格基準：" +
-        rank.passScore +
-        " / " +
-        rank.total +
-        "問</span>" +
-        (best !== null ? "<span>最高記録：" + best + "問</span>" : "") +
-        "</div>" +
-        '<button type="button" class="exam-start-btn" data-rank-index="' +
-        rank.index +
-        '" ' +
-        (isUnlocked ? "" : "disabled") +
-        ">" +
-        (isPassed ? "もう一度受験する" : isUnlocked ? rank.name + "を受験する" : "未解放") +
-        "</button>" +
-        "</article>"
-      );
-    }).join("");
-
-    gridEl.onclick = function (ev) {
-      const btn = ev.target.closest(".exam-start-btn");
-      if (!btn || btn.disabled) return;
-      const idx = Number(btn.getAttribute("data-rank-index"));
-      if (!Number.isNaN(idx) && EXAM_RANKS[idx]) {
-        if (global.TroccoAudio) global.TroccoAudio.playClick();
-        startExam(EXAM_RANKS[idx]);
-      }
-    };
-  }
-
-  function startExam(rankCfg) {
-    activeRankCfg = rankCfg;
-    examQuestions = generateExamQuestions(rankCfg);
-    examIndex = 0;
-    examScore = 0;
-    examRecords = [];
-
-    const lobbyView = document.getElementById("exam-lobby-view");
-    const quizView = document.getElementById("exam-quiz-view");
-    const resultView = document.getElementById("exam-result-view");
-
-    if (lobbyView) lobbyView.hidden = true;
-    if (resultView) resultView.hidden = true;
-    if (quizView) quizView.hidden = false;
-
-    renderExamQuestion();
-  }
-
-  function renderExamQuestion() {
-    const q = examQuestions[examIndex];
-    if (!q) {
-      finishExam();
-      return;
-    }
-
-    const headBadge = document.getElementById("exam-quiz-rank-badge");
-    const progressEl = document.getElementById("exam-quiz-progress");
-    const passRuleEl = document.getElementById("exam-quiz-pass-rule");
-    const genreEl = document.getElementById("exam-quiz-genre");
-    const flagWrap = document.getElementById("exam-quiz-flag-wrap");
-    const flagImg = document.getElementById("exam-quiz-flag-img");
-    const questionEl = document.getElementById("exam-quiz-question");
-    const optionsEl = document.getElementById("exam-quiz-options");
-    const feedbackEl = document.getElementById("exam-quiz-feedback");
-    const quitBtn = document.getElementById("btn-exam-quit");
-
-    if (headBadge) {
-      headBadge.textContent = "地理マスター検定 " + activeRankCfg.name;
-      headBadge.style.background = activeRankCfg.color;
-    }
-    if (progressEl) {
-      progressEl.textContent =
-        "第" + (examIndex + 1) + "問 ／ 全" + activeRankCfg.total + "問（現在 " + examScore + "問正解）";
-    }
-    if (passRuleEl) {
-      passRuleEl.textContent = "合格ライン：" + activeRankCfg.passScore + "問以上";
-    }
-    if (genreEl) {
-      genreEl.textContent = q.badge;
-    }
-    if (flagWrap && flagImg) {
-      if (q.flagUrl) {
-        flagWrap.hidden = false;
-        flagImg.src = q.flagUrl;
-        flagImg.alt = "検定問題の国旗";
-      } else {
-        flagWrap.hidden = true;
+      if (built) {
+        usedCodes.add(target.code);
+        questions.push(built);
       }
     }
-    if (questionEl) {
-      questionEl.textContent = q.question;
+
+    return questions;
+  }
+
+  function renderExamScreen(member, callbacks) {
+    const cb = callbacks || {};
+    const info = getMemberRankInfo(member);
+    const exam = info.exam;
+
+    const headerBadge = document.getElementById("exam-current-rank-badge");
+    const headerSub = document.getElementById("exam-current-rank-sub");
+    const rankListWrap = document.getElementById("exam-rank-list");
+    const stageArea = document.getElementById("exam-stage-area");
+
+    if (!rankListWrap || !stageArea) return;
+
+    function updateHeaderSummary() {
+      const latest = getMemberRankInfo(member);
+      if (headerBadge) {
+        headerBadge.textContent = latest.hasRank
+          ? "現在の認定段位：" + latest.name + "（" + latest.title + "）"
+          : "現在の認定段位：未受検（まずは5級に挑戦しよう）";
+        headerBadge.className =
+          "exam-hero-badge " +
+          (latest.tier === "dan"
+            ? "is-dan"
+            : latest.tier === "kyu"
+            ? "is-kyu"
+            : "is-none");
+      }
+      if (headerSub) {
+        headerSub.textContent = latest.nextRank
+          ? "次の目標：「" +
+            latest.nextRank.name +
+            "（" +
+            latest.nextRank.title +
+            "）」 ― 10問中 " +
+            latest.nextRank.passScore +
+            "問以上正解で合格"
+          : "最高峰「五段」に認定されています！全段位制覇おめでとうございます。";
+      }
     }
-    if (feedbackEl) {
-      feedbackEl.hidden = true;
-      feedbackEl.innerHTML = "";
-    }
-    if (quitBtn) {
-      quitBtn.onclick = function () {
-        renderLobbyView();
-      };
-    }
 
-    if (!optionsEl) return;
-    const isFlagGrid = q.type === "name_to_flag";
-    optionsEl.className = isFlagGrid ? "exam-flag-options-grid" : "exam-options-grid";
+    function showRankSelector() {
+      updateHeaderSummary();
+      rankListWrap.hidden = false;
+      stageArea.hidden = true;
+      stageArea.innerHTML = "";
 
-    optionsEl.innerHTML = q.options
-      .map(function (opt, idx) {
-        if (isFlagGrid) {
-          return (
-            '<button type="button" class="exam-flag-option-btn" data-opt-idx="' +
-            idx +
-            '">' +
-            '<span class="exam-opt-num">' +
-            (idx + 1) +
-            "</span>" +
-            '<img class="exam-option-flag-img" src="' +
-            escapeHtml(opt.flagUrl) +
-            '" alt="選択肢' +
-            (idx + 1) +
-            '" />' +
-            "</button>"
-          );
-        }
-        return (
-          '<button type="button" class="exam-option-btn" data-opt-idx="' +
-          idx +
-          '">' +
-          '<span class="exam-opt-num">' +
-          (idx + 1) +
-          "</span>" +
-          '<span class="exam-opt-text">' +
-          escapeHtml(opt.text) +
-          "</span>" +
-          "</button>"
-        );
-      })
-      .join("");
+      const latest = getMemberRankInfo(member);
+      const maxUnlockedIdx = Math.min(RANKS.length - 1, latest.index + 1);
 
-    let answered = false;
-    const btns = optionsEl.querySelectorAll("button[data-opt-idx]");
-    btns.forEach(function (btn) {
-      btn.onclick = function () {
-        if (answered) return;
-        answered = true;
-        const chosenIdx = Number(btn.getAttribute("data-opt-idx"));
-        const chosenOpt = q.options[chosenIdx];
-        const isCorrect = Boolean(chosenOpt && chosenOpt.isCorrect);
+      rankListWrap.innerHTML = RANKS.map(function (r) {
+        const isPassed = Boolean(exam.passedRanks[r.id]);
+        const isUnlocked = r.index <= maxUnlockedIdx;
+        const best = exam.bestScores[r.id];
+        const descText = pickText(r.descAll, r.descHard, r.descNone);
 
-        if (isCorrect) {
-          examScore += 1;
-          if (global.TroccoAudio) global.TroccoAudio.playCorrect(examScore);
+        let statusBadge = "";
+        if (isPassed) {
+          statusBadge = '<span class="exam-status-pill is-passed">合格済</span>';
+        } else if (isUnlocked) {
+          statusBadge = '<span class="exam-status-pill is-open">挑戦可能</span>';
         } else {
-          if (global.TroccoAudio) global.TroccoAudio.playWrong();
+          statusBadge = '<span class="exam-status-pill is-locked">未解放</span>';
         }
 
-        const correctOpt = q.options.find(function (o) {
-          return o.isCorrect;
-        });
+        const scoreLabel =
+          typeof best === "number"
+            ? "最高記録：" + best + " / " + r.totalQuestions + "問"
+            : "合格ライン：" + r.passScore + " / " + r.totalQuestions + "問";
 
-        examRecords.push({
-          question: q.question,
-          country: q.country,
-          isCorrect: isCorrect,
-          chosenText: chosenOpt ? chosenOpt.text : "",
-          correctText: correctOpt ? correctOpt.text : "",
-          explanation: q.explanation
-        });
+        const btnLabel = !isUnlocked
+          ? "前の級・段に合格で解放"
+          : isPassed
+          ? "もういちど受検する"
+          : r.name + "を受検する";
 
-        btns.forEach(function (b, i) {
-          b.disabled = true;
-          if (q.options[i] && q.options[i].isCorrect) {
-            b.classList.add("is-correct");
-          } else if (i === chosenIdx) {
-            b.classList.add("is-wrong");
-          }
-        });
+        return (
+          '<article class="exam-rank-card ' +
+          (r.tier === "dan" ? "is-dan-tier " : "") +
+          (isPassed ? "is-passed " : "") +
+          (!isUnlocked ? "is-locked" : "") +
+          '">' +
+          '<div class="exam-rank-top">' +
+          '<span class="exam-rank-medal ' +
+          (r.tier === "dan" ? "is-dan" : "is-kyu") +
+          '">' +
+          escapeHtml(r.name) +
+          "</span>" +
+          statusBadge +
+          "</div>" +
+          '<h3 class="exam-rank-title">' +
+          escapeHtml(r.title) +
+          "</h3>" +
+          '<p class="exam-rank-desc">' +
+          escapeHtml(descText) +
+          "</p>" +
+          '<div class="exam-rank-meta">' +
+          escapeHtml(scoreLabel) +
+          "</div>" +
+          '<button type="button" class="exam-start-btn" data-exam-idx="' +
+          r.index +
+          '" ' +
+          (!isUnlocked ? "disabled" : "") +
+          ">" +
+          escapeHtml(btnLabel) +
+          "</button>" +
+          "</article>"
+        );
+      }).join("");
 
-        if (feedbackEl) {
-          const isLast = examIndex + 1 >= examQuestions.length;
-          feedbackEl.hidden = false;
-          feedbackEl.innerHTML =
-            '<div class="exam-feedback-box ' +
-            (isCorrect ? "is-correct" : "is-wrong") +
-            '">' +
-            "<strong>" +
-            (isCorrect
-              ? "正解！（正解は「" + escapeHtml(correctOpt.text) + "」）"
-              : "不正解（正解は「" + escapeHtml(correctOpt.text) + "」）") +
-            "</strong>" +
-            "<p>" +
-            escapeHtml(q.explanation) +
-            "</p>" +
-            '<button type="button" id="btn-exam-next-question" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 22px;">' +
-            (isLast ? "検定結果を見る" : "次の問題へ") +
-            "</button>" +
-            "</div>";
-
-          const nextBtn = document.getElementById("btn-exam-next-question");
-          if (nextBtn) {
-            nextBtn.onclick = function () {
-              if (global.TroccoAudio) global.TroccoAudio.playClick();
-              examIndex += 1;
-              renderExamQuestion();
-            };
-          }
+      rankListWrap.onclick = function (ev) {
+        const btn = ev.target.closest("[data-exam-idx]");
+        if (!btn || btn.disabled) return;
+        const idx = Number(btn.getAttribute("data-exam-idx"));
+        if (global.TroccoAudio) {
+          global.TroccoAudio.unlock();
+          global.TroccoAudio.playClick();
         }
+        startExamSession(idx);
       };
-    });
-  }
-
-  function finishExam() {
-    const quizView = document.getElementById("exam-quiz-view");
-    const resultView = document.getElementById("exam-result-view");
-    if (quizView) quizView.hidden = true;
-    if (resultView) resultView.hidden = false;
-
-    const passed = examScore >= activeRankCfg.passScore;
-
-    if (passed && global.TroccoAudio) {
-      if (typeof global.TroccoAudio.playClearFanfare === "function") {
-        global.TroccoAudio.playClearFanfare();
-      }
     }
 
-    if (typeof currentCallbacks.onExamFinished === "function") {
-      currentCallbacks.onExamFinished({
-        rank: activeRankCfg,
-        score: examScore,
-        total: activeRankCfg.total,
-        passed: passed
-      });
+    function startExamSession(rankIndex) {
+      const rank = RANKS[rankIndex];
+      const questions = buildExamQuestions(rankIndex);
+      if (!questions.length) {
+        if (typeof cb.onNotify === "function") {
+          cb.onNotify("検定問題の作成に失敗しました。");
+        }
+        return;
+      }
+
+      let currentIdx = 0;
+      let correctCount = 0;
+
+      rankListWrap.hidden = true;
+      stageArea.hidden = false;
+
+      function renderQuestion() {
+        const q = questions[currentIdx];
+        const total = questions.length;
+        const need = rank.passScore;
+
+        const flagHtml = q.showFlag
+          ? '<div class="exam-flag-wrap"><img class="exam-flag-img" src="' +
+            escapeHtml(q.country.flagUrl) +
+            '" alt="出題国旗" /></div>'
+          : "";
+
+        const optionsHtml =
+          q.optionMode === "flag"
+            ? '<div class="exam-flag-options">' +
+              q.options
+                .map(function (opt, i) {
+                  return (
+                    '<button type="button" class="exam-flag-opt-btn" data-opt-idx="' +
+                    i +
+                    '">' +
+                    '<span class="exam-opt-num">' +
+                    (i + 1) +
+                    "</span>" +
+                    '<img class="exam-opt-flag-img" src="' +
+                    escapeHtml(opt.flagUrl) +
+                    '" alt="選択肢' +
+                    (i + 1) +
+                    '" />' +
+                    "</button>"
+                  );
+                })
+                .join("") +
+              "</div>"
+            : '<div class="exam-text-options">' +
+              q.options
+                .map(function (opt, i) {
+                  return (
+                    '<button type="button" class="exam-text-opt-btn" data-opt-idx="' +
+                    i +
+                    '">' +
+                    '<span class="exam-opt-num">' +
+                    (i + 1) +
+                    "</span>" +
+                    '<span class="exam-opt-label">' +
+                    escapeHtml(opt.text) +
+                    "</span>" +
+                    "</button>"
+                  );
+                })
+                .join("") +
+              "</div>";
+
+        stageArea.innerHTML =
+          '<div class="exam-play-card">' +
+          '<div class="exam-play-topbar">' +
+          '<span class="exam-rank-medal ' +
+          (rank.tier === "dan" ? "is-dan" : "is-kyu") +
+          '">' +
+          escapeHtml(rank.name + "検定") +
+          "</span>" +
+          '<span class="exam-play-counter">第' +
+          (currentIdx + 1) +
+          "問 ／ 全" +
+          total +
+          "問（現在 " +
+          correctCount +
+          "問正解・合格ライン " +
+          need +
+          "問）</span>" +
+          '<button type="button" id="btn-exam-abort" class="pill-btn">級選択へ戻る</button>' +
+          "</div>" +
+          '<div class="exam-genre-row"><span class="geo-tag-badge">' +
+          escapeHtml(q.badge) +
+          "</span></div>" +
+          flagHtml +
+          '<h3 class="exam-question-text">' +
+          escapeHtml(q.prompt).replace(/\n/g, "<br />") +
+          "</h3>" +
+          optionsHtml +
+          '<div id="exam-feedback-slot"></div>' +
+          "</div>";
+
+        const abortBtn = document.getElementById("btn-exam-abort");
+        if (abortBtn) {
+          abortBtn.onclick = function () {
+            showRankSelector();
+          };
+        }
+
+        const optBtns = stageArea.querySelectorAll("[data-opt-idx]");
+        const feedbackSlot = document.getElementById("exam-feedback-slot");
+        let answered = false;
+
+        optBtns.forEach(function (btn) {
+          btn.onclick = function () {
+            if (answered) return;
+            answered = true;
+            const chosen = Number(btn.getAttribute("data-opt-idx"));
+            const isCorrect = Boolean(q.options[chosen] && q.options[chosen].isCorrect);
+
+            if (isCorrect) {
+              correctCount += 1;
+              if (global.TroccoAudio) global.TroccoAudio.playCorrect(correctCount);
+            } else {
+              if (global.TroccoAudio) global.TroccoAudio.playWrong();
+            }
+
+            optBtns.forEach(function (b, idx) {
+              b.disabled = true;
+              if (q.options[idx] && q.options[idx].isCorrect) {
+                b.classList.add("is-correct");
+              } else if (idx === chosen) {
+                b.classList.add("is-wrong");
+              }
+            });
+
+            const isLast = currentIdx + 1 >= total;
+            const nextLabel = isLast ? "検定結果を見る" : "次の問題へ（第" + (currentIdx + 2) + "問）";
+            const correctOpt = q.options.find(function (o) { return o.isCorrect; });
+
+            if (feedbackSlot) {
+              feedbackSlot.innerHTML =
+                '<div class="exam-feedback-box ' +
+                (isCorrect ? "is-correct" : "is-wrong") +
+                '">' +
+                "<strong>" +
+                (isCorrect
+                  ? "正解！"
+                  : "不正解（正解：" + escapeHtml(correctOpt ? correctOpt.text : "") + "）") +
+                "</strong>" +
+                "<p>" +
+                escapeHtml(q.explanation) +
+                "</p>" +
+                '<button type="button" id="btn-exam-next" class="primary-launch-btn" style="width:auto;min-height:46px;font-size:16px;padding:10px 22px;">' +
+                escapeHtml(nextLabel) +
+                "</button>" +
+                "</div>";
+
+              const nextBtn = document.getElementById("btn-exam-next");
+              if (nextBtn) {
+                nextBtn.onclick = function () {
+                  if (global.TroccoAudio) global.TroccoAudio.playClick();
+                  if (isLast) {
+                    finishExam();
+                  } else {
+                    currentIdx += 1;
+                    renderQuestion();
+                  }
+                };
+              }
+            }
+          };
+        });
+      }
+
+      function finishExam() {
+        const passed = correctCount >= rank.passScore;
+        const prevBest = exam.bestScores[rank.id];
+        if (typeof prevBest !== "number" || correctCount > prevBest) {
+          exam.bestScores[rank.id] = correctCount;
+        }
+
+        let newlyPromoted = false;
+        if (passed) {
+          exam.passedRanks[rank.id] = true;
+          if (rank.index > exam.highestRankIndex) {
+            exam.highestRankIndex = rank.index;
+            newlyPromoted = true;
+          }
+          if (global.TroccoAudio) {
+            global.TroccoAudio.playClearFanfare();
+          }
+        }
+
+        member.exam = exam;
+        if (typeof cb.onExamUpdated === "function") {
+          cb.onExamUpdated(member, rank, passed, newlyPromoted);
+        }
+        updateHeaderSummary();
+
+        const nextRank = rank.index + 1 < RANKS.length ? RANKS[rank.index + 1] : null;
+        const certTitle = passed
+          ? "地理マスター検定「" + rank.name + "」合格証"
+          : "地理マスター検定「" + rank.name + "」結果";
+
+        const subMsg = passed
+          ? newlyPromoted
+            ? "おめでとうございます！「" + rank.name + "（" + rank.title + "）」に認定されました！"
+            : "見事合格です！認定段位「" + rank.name + "」の実力を証明しました。"
+          : "合格ライン（" + rank.passScore + "問）まであと " + (rank.passScore - correctCount) + "問でした。もう一度挑戦しよう！";
+
+        stageArea.innerHTML =
+          '<div class="exam-certificate-card ' +
+          (passed ? "is-passed" : "is-failed") +
+          '">' +
+          '<span class="exam-cert-tag">' +
+          (passed ? "合格認定" : "不合格・再挑戦") +
+          "</span>" +
+          '<h3 class="exam-cert-title">' +
+          escapeHtml(certTitle) +
+          "</h3>" +
+          '<p class="exam-cert-holder">受検者：' +
+          escapeHtml(member.name) +
+          "</p>" +
+          '<div class="exam-cert-score">正解数：<strong>' +
+          correctCount +
+          "</strong> ／ " +
+          rank.totalQuestions +
+          "問</div>" +
+          '<p class="exam-cert-desc">' +
+          escapeHtml(subMsg) +
+          "</p>" +
+          '<div class="result-action-row">' +
+          (passed && nextRank
+            ? '<button type="button" id="btn-exam-next-rank" class="primary-launch-btn">次の「' +
+              escapeHtml(nextRank.name) +
+              '」に挑戦する</button>'
+            : "") +
+          '<button type="button" id="btn-exam-retry-same" class="secondary-nav-btn">同じ級・段にもう一度挑戦</button>' +
+          '<button type="button" id="btn-exam-back-list" class="secondary-nav-btn">級・段位一覧へ戻る</button>' +
+          "</div>" +
+          "</div>";
+
+        const nextRankBtn = document.getElementById("btn-exam-next-rank");
+        if (nextRankBtn && nextRank) {
+          nextRankBtn.onclick = function () {
+            startExamSession(nextRank.index);
+          };
+        }
+        const retryBtn = document.getElementById("btn-exam-retry-same");
+        if (retryBtn) {
+          retryBtn.onclick = function () {
+            startExamSession(rank.index);
+          };
+        }
+        const backBtn = document.getElementById("btn-exam-back-list");
+        if (backBtn) {
+          backBtn.onclick = function () {
+            showRankSelector();
+          };
+        }
+      }
+
+      renderQuestion();
     }
 
-    const certWrap = document.getElementById("exam-result-certificate-wrap");
-    if (certWrap) {
-      const todayStr = new Date().toLocaleDateString("ja-JP", {
-        year: "numeric",
-        month: "long",
-        day: "numeric"
-      });
-      const nextRank =
-        passed && activeRankCfg.index + 1 < EXAM_RANKS.length
-          ? EXAM_RANKS[activeRankCfg.index + 1]
-          : null;
-
-      certWrap.innerHTML =
-        '<div class="exam-certificate-card ' +
-        (passed ? "is-passed" : "is-failed") +
-        '">' +
-        '<span class="status-badge ' +
-        (passed ? "is-clear" : "is-fall") +
-        '">' +
-        (passed ? "地理マスター検定 合格証" : "あと少し！不合格") +
-        "</span>" +
-        '<h3 class="exam-cert-title">' +
-        escapeHtml(currentMember.name) +
-        " 殿</h3>" +
-        '<div class="exam-cert-rank-row">' +
-        '<span class="rank-pill-badge is-large" style="background:' +
-        activeRankCfg.color +
-        ';">' +
-        escapeHtml(activeRankCfg.name) +
-        "</span>" +
-        "</div>" +
-        '<p class="exam-cert-score">成績：' +
-        examScore +
-        "問正解 ／ 全" +
-        activeRankCfg.total +
-        "問（合格基準：" +
-        activeRankCfg.passScore +
-        "問）</p>" +
-        '<p class="exam-cert-body">' +
-        (passed
-          ? "あなたは「ワールドフラッグ197 地理マスター検定 " +
-            activeRankCfg.name +
-            "」において優秀な成績をおさめられたことを証します。（" +
-            todayStr +
-            "）"
-          : "合格基準の " +
-            activeRankCfg.passScore +
-            "問まであと " +
-            (activeRankCfg.passScore - examScore) +
-            "問でした。間違えた問題を復習して再挑戦しましょう！") +
-        "</p>" +
-        '<div class="result-action-row">' +
-        (nextRank
-          ? '<button type="button" id="btn-exam-next-rank" class="primary-launch-btn">次の「' +
-            escapeHtml(nextRank.name) +
-            '」に挑戦する</button>'
-          : "") +
-        '<button type="button" id="btn-exam-retry-rank" class="secondary-nav-btn">同じ級をもう一度受験</button>' +
-        '<button type="button" id="btn-exam-back-lobby" class="secondary-nav-btn">級・段位一覧へ戻る</button>' +
-        "</div>" +
-        "</div>";
-
-      const nextRankBtn = document.getElementById("btn-exam-next-rank");
-      if (nextRankBtn && nextRank) {
-        nextRankBtn.onclick = function () {
-          startExam(nextRank);
-        };
-      }
-      const retryBtn = document.getElementById("btn-exam-retry-rank");
-      if (retryBtn) {
-        retryBtn.onclick = function () {
-          startExam(activeRankCfg);
-        };
-      }
-      const backLobbyBtn = document.getElementById("btn-exam-back-lobby");
-      if (backLobbyBtn) {
-        backLobbyBtn.onclick = function () {
-          renderLobbyView();
-        };
-      }
-    }
-
-    const reviewList = document.getElementById("exam-result-review-list");
-    if (reviewList) {
-      reviewList.innerHTML = examRecords
-        .map(function (rec, idx) {
-          return (
-            '<div class="exam-review-item ' +
-            (rec.isCorrect ? "is-correct" : "is-wrong") +
-            '">' +
-            '<div class="exam-review-top">' +
-            '<span class="exam-review-mark">' +
-            (rec.isCorrect ? "正解" : "不正解") +
-            "</span>" +
-            "<strong>第" +
-            (idx + 1) +
-            "問：" +
-            escapeHtml(rec.country.name) +
-            "</strong>" +
-            "</div>" +
-            "<p>" +
-            escapeHtml(rec.question) +
-            "</p>" +
-            '<p class="exam-review-ans">正解：<strong>' +
-            escapeHtml(rec.correctText) +
-            "</strong>" +
-            (!rec.isCorrect ? " ／ あなたの回答：" + escapeHtml(rec.chosenText) : "") +
-            "</p>" +
-            '<p class="exam-review-exp">' +
-            escapeHtml(rec.explanation) +
-            "</p>" +
-            "</div>"
-          );
-        })
-        .join("");
-    }
+    showRankSelector();
   }
 
   global.TroccoExam = {
-    EXAM_RANKS: EXAM_RANKS,
+    RANKS: RANKS,
     normalizeExamRecord: normalizeExamRecord,
-    getMemberRankBadge: getMemberRankBadge,
-    openExamScreen: openExamScreen
+    getMemberRankInfo: getMemberRankInfo,
+    renderExamScreen: renderExamScreen
   };
 })(window);
