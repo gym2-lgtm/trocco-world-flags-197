@@ -1623,11 +1623,22 @@ div:has(> #passport-tab-countries) {
   background: #f1f5f9;
 }
 /* ==========================================================================
-   全画面の国旗ナチュラル表示（トリミング廃止・タテヨコダブル上限・輪郭シャドウ）
+   全画面の国旗ナチュラル表示（ヘッダー除外・タテヨコダブル上限・輪郭シャドウ）
    ========================================================================== */
 
-/* 国旗画像の基本スタイル：四角い枠線をなくし、本来のシルエットに影をつける */
-img[src*="flag"],
+/* ヘッダー内のロゴ・国旗アイコンはコンパクトサイズに固定 */
+header img,
+.app-header img,
+.top-bar img,
+.brand-badge img {
+  max-width: 48px !important;
+  max-height: 32px !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+}
+
+/* 対象クラスに限定して枠線なし＋輪郭シャドウを適用 */
 .flag-img,
 .question-flag,
 .choice-flag,
@@ -1641,6 +1652,8 @@ img[src*="flag"],
 .chip-flag {
   width: auto !important;
   height: auto !important;
+  max-width: 120px;
+  max-height: 80px;
   object-fit: contain !important;
   border: none !important;
   background: transparent !important;
@@ -1648,24 +1661,24 @@ img[src*="flag"],
   filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.24)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.32));
 }
 
-/* 1. トロッコ問題カード中央の国旗（一回り大きく迫力アップ） */
+/* 1. トロッコ問題カード中央の国旗 */
 .question-flag,
 .trocco-question-flag,
 #question-flag-img,
 #trocco-flag-img,
 .quiz-flag-box img,
-.question-card img[src*="flag"] {
+.question-card .flag-img {
   max-width: min(240px, 64vw) !important;
   max-height: 148px !important;
 }
 
-/* 2. トロッコ2択ボタン内の国旗（左右のボリューム感を均一化） */
+/* 2. トロッコ2択ボタン内の国旗 */
 .choice-flag,
 .option-flag,
 .trocco-choice-flag,
-.choice-btn img[src*="flag"],
-.option-btn img[src*="flag"],
-button[data-choice] img[src*="flag"] {
+.choice-btn .flag-img,
+.option-btn .flag-img,
+button[data-choice] .flag-img {
   max-width: min(172px, 36vw) !important;
   max-height: 106px !important;
 }
@@ -1715,8 +1728,8 @@ button[data-choice] img[src*="flag"] {
 /* 6. 詳細データ・学習レポート内の大きな国旗 */
 .detail-flag,
 .report-flag,
-.geo-card-header img[src*="flag"],
-#country-detail-card-wrap img[src*="flag"] {
+.geo-card-header .flag-img,
+#country-detail-card-wrap .flag-img {
   max-width: min(180px, 46vw) !important;
   max-height: 112px !important;
 }
