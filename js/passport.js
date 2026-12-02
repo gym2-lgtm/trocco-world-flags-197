@@ -1,16 +1,18 @@
 /* ==========================================================================
    js/passport.js
    トロッコアドベンチャー：ワールドフラッグ197
-   パスポート図鑑エンジン ＋ その国専用「おみやげ ゲットクイズ」（案A）
+   パスポート図鑑エンジン ＋ その国専用「3問連続 おみやげゲットクイズ」
    - 3段階スタンプ連動（学習モード正解=青 / 本戦正解=金 / 逆トロッコ正解=星）
    - 地域別制覇率ゲージ
    - ケッペン気候区分フィルター＆地理タグ検索
    - 獲得お土産ギャラリー＆解放済み地理ことば辞典
-   - ふりがな設定連動・5ジャンルお土産解放クイズ（首都/特産/天気/大きさ/場所）
+   - ふりがな設定連動・5ジャンルかぶりなし3問連続クイズ
    ========================================================================== */
 
 (function (global) {
   "use strict";
+
+  const SOUVENIR_STREAK_GOAL = 3;
 
   /* 地理学上の内陸国コード一覧（二重内陸国ウズベキスタン・リヒテンシュタイン含む） */
   const LANDLOCKED_CODES = new Set([
@@ -276,7 +278,7 @@
     const code = country.code;
     if (tag === "landlocked") return LANDLOCKED_CODES.has(code);
     if (tag === "island") return ISLAND_CODES.has(code);
-    if (tag === "equator") return EQUATOR_CODES.has(code) || Math.abs(Number(country.lat)) <= 5.5;
+    if (tag === "equator") return EQUATOR_CODES.has(code);
     if (tag === "microstate") return MICROSTATE_CODES.has(code);
     if (tag === "similar") return Array.isArray(country.similar) && country.similar.length > 0;
     return true;
@@ -451,7 +453,7 @@
 
   /* ----------------------------------------------------------------------
      サブタブ2：獲得お土産ギャラリーの描画
-     （獲得済み → スタンプ済・クイズで解放可能 → 未発見 の順に整理）
+     （獲得済み → スタンプ済・3問連続クイズで解放可能 → 未発見 の順に整理）
      ---------------------------------------------------------------------- */
   function renderSouvenirsGrid(gridEl, stampsMap, unlockedSouvenirsMap, onSelectCountry) {
     if (!gridEl) return;
@@ -506,14 +508,14 @@
 
         if (countryUnlocked) {
           const btnText = pickText(
-            "くにの クイズで ゲットする",
-            "この国のクイズに挑戦する",
-            "詳細を見てクイズに挑戦"
+            "3もん れんぞくクイズに ちょうせん",
+            "3問連続クイズに挑戦する",
+            "詳細を見て3問連続クイズに挑戦"
           );
           const descText = pickText(
-            "このくにの クイズ（1もん）に せいかいすると おみやげが もらえるよ！",
-            "この国のクイズ（1問・4択）に正解するとおみやげが手に入ります。",
-            "この国の復習クイズ（1問・4択）に正解するとお土産が解放されます。"
+            "このくにの クイズに 3もん れんぞく せいかいすると おみやげが もらえるよ！",
+            "この国のクイズに3問連続正解すると、おみやげが手に入ります。",
+            "この国の復習クイズに3問連続正解すると、ご当地お土産が解放されます。"
           );
           return (
             '<article class="souvenir-tile is-challengeable">' +
@@ -698,23 +700,23 @@
   }
 
   function getCountryGeoTraits(country) {
-    const lat = Number(country.lat) || 0;
+    const rawLat = Number(country && country.lat);
+    const hasLat = Number.isFinite(rawLat);
     return {
       landlocked: LANDLOCKED_CODES.has(country.code),
       island: ISLAND_CODES.has(country.code),
-      equator: EQUATOR_CODES.has(country.code) || Math.abs(lat) <= 5.5,
+      equator: EQUATOR_CODES.has(country.code),
       microstate: MICROSTATE_CODES.has(country.code),
-      highNorth: lat >= 50,
-      southern: lat <= -10
+      highNorth: hasLat && rawLat >= 55,
+      southern: hasLat && rawLat <= -10
     };
   }
 
   /* ----------------------------------------------------------------------
-     案A：その国専用「おみやげ ゲットクイズ」（5ジャンル・4択）問題生成
-     1. 首都  2. とれるもの・特産  3. 天気・季節  4. 日本との大きさ  5. 場所・地形
+     その国専用の全候補問題を作成し、かぶりなしで3問セットを返す
      ---------------------------------------------------------------------- */
-  function buildSouvenirQuizQuestion(country, excludeKeys) {
-    const excluded = new Set(Array.isArray(excludeKeys) ? excludeKeys : []);
+  function buildSouvenirQuizSet(country, count) {
+    const targetCount = count || SOUVENIR_STREAK_GOAL;
     const allCountries = global.CountryData ? global.CountryData.getAll() : [];
     const cName = formatCountryNameForMode(country);
     const mode = getRubyMode();
@@ -779,7 +781,6 @@
         const shortTxt = formatProductShort(other.product);
         if (!shortTxt || usedShorts.has(shortTxt)) return;
 
-        /* 正解と主要キーワードが被る選択肢を除外 */
         const otherTokens = extractProductTokens(other.product);
         const overlaps = otherTokens.some(function (tk) {
           return targetTokens.indexOf(tk) !== -1;
@@ -925,9 +926,9 @@
       {
         id: "highNorth",
         has: traits.highNorth,
-        all: "ちきゅうの きたの ほう（ほくい50ど いじょう）に ある",
-        hard: "地球の 北のほう（北緯50度いじょう）に ある",
-        none: "北緯50度以上の高緯度地域にある"
+        all: "ちきゅうの きたの ほう（ほくい55ど いじょう）に ある",
+        hard: "地球の 北のほう（北緯55度いじょう）に ある",
+        none: "北緯55度以上の高緯度地域にある"
       },
       {
         id: "southern",
@@ -940,7 +941,7 @@
 
     const trueTraits = traitDefs.filter(function (t) { return t.has; });
     const falseTraits = traitDefs.filter(function (t) { return !t.has; });
-    const useTraitMode = trueTraits.length > 0 && falseTraits.length >= 3 && Math.random() < 0.55;
+    const useTraitMode = trueTraits.length > 0 && falseTraits.length >= 3 && Math.random() < 0.5;
 
     if (useTraitMode) {
       const pickedTrue = trueTraits[Math.floor(Math.random() * trueTraits.length)];
@@ -997,18 +998,29 @@
       });
     }
 
-    if (candidates.length === 0) return null;
-
-    /* まだ出していないジャンルからランダムにバランスよく出題 */
-    const fresh = candidates.filter(function (q) {
-      return !excluded.has(q.key);
-    });
-    const pool = fresh.length > 0 ? fresh : candidates;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return shuffleArray(candidates).slice(0, targetCount);
   }
 
   /* ----------------------------------------------------------------------
-     詳細モーダル描画 ＋ お土産解放クイズ（案A）コントローラ
+     3問連続ステップバーのHTML生成
+     ---------------------------------------------------------------------- */
+  function buildStepBarHtml(totalSteps, clearedCount, currentStepIdx) {
+    let html = '<div class="souvenir-step-bar" aria-label="連続正解の進みぐあい">';
+    for (let i = 0; i < totalSteps; i++) {
+      const isDone = i < clearedCount;
+      const isCurrent = i === currentStepIdx && !isDone;
+      const cls = isDone ? "is-done" : isCurrent ? "is-current" : "";
+      html += '<span class="souvenir-step-dot ' + cls + '">' + (i + 1) + "</span>";
+      if (i < totalSteps - 1) {
+        html += '<span class="souvenir-step-line ' + (i < clearedCount ? "is-done" : "") + '"></span>';
+      }
+    }
+    html += "</div>";
+    return html;
+  }
+
+  /* ----------------------------------------------------------------------
+     詳細モーダル描画 ＋ 3問連続「おみやげ ゲットクイズ」コントローラ
      ---------------------------------------------------------------------- */
   function renderCountryDetailModal(country, profileData, callbacks) {
     const modal = document.getElementById("modal-country-detail");
@@ -1022,7 +1034,9 @@
     const st = normalizeStampRecord(stampsMap[country.code]);
     let hasSouvenir = Boolean(st.souvenir || souvenirsMap[country.code]);
     const souvenirName = getSouvenirTitle(country);
-    const askedKeys = [];
+
+    let quizSet = [];
+    let currentIdx = 0;
 
     body.innerHTML =
       '<div id="souvenir-unlock-area"></div>' +
@@ -1072,14 +1086,14 @@
           "のご当地お土産を解放しよう"
         );
       const startBtnLabel = pickText(
-        "おみやげ ゲットクイズ（1もん）",
-        "おみやげゲットクイズに挑戦（1問）",
-        "お土産解放クイズに挑戦（1問・4択）"
+        "3もん れんぞくクイズに ちょうせん",
+        "3問連続クイズに挑戦する",
+        "3問連続お土産クイズに挑戦"
       );
       const hintLabel = pickText(
-        "したの くわしい データを よんでから ちょうせん してみよう！ せいかい すると おみやげが もらえるよ。",
-        "下のデータを読んでから挑戦してみよう！ 正解すると、その場でおみやげがもらえます。",
-        "下の詳細データを確認してから挑戦すると、正解したその場でお土産が解放されます。"
+        "したの くにの データを よんでから ちょうせん してみよう！ 3もん れんぞく せいかい すると おみやげが もらえるよ。",
+        "下のデータを読んでから挑戦してみよう！ 3問連続で正解すると、その場でおみやげがもらえます。",
+        "下の詳細データを確認してから挑戦し、3問連続正解するとご当地お土産が解放されます。"
       );
 
       unlockArea.innerHTML =
@@ -1100,29 +1114,40 @@
       if (startBtn) {
         startBtn.onclick = function () {
           if (global.TroccoAudio) global.TroccoAudio.playClick();
-          startSouvenirQuiz();
+          startNewChallenge();
         };
       }
     }
 
-    function startSouvenirQuiz() {
-      if (!unlockArea || !detailWrap) return;
-      const quiz = buildSouvenirQuizQuestion(country, askedKeys);
-      if (!quiz) {
+    function startNewChallenge() {
+      quizSet = buildSouvenirQuizSet(country, SOUVENIR_STREAK_GOAL);
+      currentIdx = 0;
+      if (!quizSet.length) {
         if (typeof cb.onNotify === "function") {
           cb.onNotify("クイズの作成に失敗しました。");
         }
         return;
       }
+      renderCurrentQuestion();
+    }
 
-      askedKeys.push(quiz.key);
+    function renderCurrentQuestion() {
+      if (!unlockArea || !detailWrap) return;
+      const quiz = quizSet[currentIdx];
+      if (!quiz) {
+        renderStatusBanner();
+        return;
+      }
+
       /* カンニング防止のため詳細データを一時的に隠す */
       detailWrap.hidden = true;
 
-      const quizHeader =
-        pickText("おみやげ クイズ", "おみやげクイズ", "お土産解放クイズ") +
-        " ｜ " +
-        quiz.badge;
+      const totalSteps = quizSet.length;
+      const stepLabel = pickText(
+        "だい" + (currentIdx + 1) + "もん ／ " + totalSteps + "もん",
+        "第" + (currentIdx + 1) + "問 ／ 全" + totalSteps + "問",
+        "第" + (currentIdx + 1) + "問 ／ 全" + totalSteps + "問"
+      );
       const backLabel = pickText(
         "くにの データに もどる",
         "詳細データにもどる",
@@ -1131,7 +1156,19 @@
 
       unlockArea.innerHTML =
         '<div class="souvenir-quiz-box">' +
-        '<span class="souvenir-quiz-tag">' + escapeHtml(quizHeader) + "</span>" +
+        '<div class="souvenir-quiz-topbar">' +
+        '<div class="souvenir-quiz-country">' +
+        '<img class="souvenir-quiz-flag" src="' + escapeHtml(country.flagUrl) + '" alt="' + escapeHtml(country.name) + '" />' +
+        '<span class="souvenir-quiz-country-name">' + escapeHtml(country.name) + "</span>" +
+        "</div>" +
+        '<div id="souvenir-step-bar-wrap">' +
+        buildStepBarHtml(totalSteps, currentIdx, currentIdx) +
+        "</div>" +
+        "</div>" +
+        '<div class="souvenir-quiz-meta">' +
+        '<span class="souvenir-quiz-step-label">' + escapeHtml(stepLabel) + "</span>" +
+        '<span class="souvenir-quiz-genre">' + escapeHtml(quiz.badge) + "</span>" +
+        "</div>" +
         '<h4 class="souvenir-quiz-question">' + escapeHtml(quiz.question) + "</h4>" +
         '<div class="souvenir-quiz-options">' +
         quiz.options
@@ -1140,17 +1177,16 @@
               '<button type="button" class="souvenir-quiz-option" data-opt-index="' +
               idx +
               '">' +
-              (idx + 1) +
-              ". " +
-              escapeHtml(opt.text) +
+              '<span class="souvenir-opt-num">' + (idx + 1) + "</span>" +
+              '<span class="souvenir-opt-text">' + escapeHtml(opt.text) + "</span>" +
               "</button>"
             );
           })
           .join("") +
         "</div>" +
         '<div id="souvenir-quiz-feedback-area"></div>' +
-        '<div class="souvenir-quiz-actions" id="souvenir-quiz-cancel-row">' +
-        '<button type="button" id="btn-souvenir-quiz-cancel" class="pill-btn">' +
+        '<div class="souvenir-quiz-footer" id="souvenir-quiz-cancel-row">' +
+        '<button type="button" id="btn-souvenir-quiz-cancel" class="souvenir-back-link">' +
         escapeHtml(backLabel) +
         "</button>" +
         "</div>" +
@@ -1166,6 +1202,7 @@
       const optionBtns = unlockArea.querySelectorAll(".souvenir-quiz-option");
       const feedbackArea = document.getElementById("souvenir-quiz-feedback-area");
       const cancelRow = document.getElementById("souvenir-quiz-cancel-row");
+      const stepBarWrap = document.getElementById("souvenir-step-bar-wrap");
       let answered = false;
 
       optionBtns.forEach(function (btn) {
@@ -1188,54 +1225,105 @@
           if (cancelRow) cancelRow.hidden = true;
 
           if (isCorrect) {
-            hasSouvenir = true;
-            if (global.TroccoAudio) global.TroccoAudio.playCorrect(2);
-            if (typeof cb.onUnlockSouvenir === "function") {
-              cb.onUnlockSouvenir(country.code, null);
+            const clearedNow = currentIdx + 1;
+            if (stepBarWrap) {
+              stepBarWrap.innerHTML = buildStepBarHtml(totalSteps, clearedNow, clearedNow);
             }
 
-            if (feedbackArea) {
-              const winBadge = pickText(
-                "せいかい！ おみやげ ゲット！",
-                "正解！ おみやげを ゲットしました！",
-                "正解！ ご当地お土産を解放しました"
-              );
-              const winBtn = pickText(
-                "くにの データを みる",
-                "詳細データを見る",
-                "詳細データを見る"
-              );
+            /* 3問連続正解を達成！ */
+            if (clearedNow >= totalSteps) {
+              hasSouvenir = true;
+              if (global.TroccoAudio) {
+                if (typeof global.TroccoAudio.playClearFanfare === "function") {
+                  global.TroccoAudio.playClearFanfare();
+                } else {
+                  global.TroccoAudio.playCorrect(3);
+                }
+              }
+              if (typeof cb.onUnlockSouvenir === "function") {
+                cb.onUnlockSouvenir(country.code, null);
+              }
 
+              if (feedbackArea) {
+                const winBadge = pickText(
+                  "3もん れんぞく せいかい！ おみやげ ゲット！",
+                  "3問連続正解！ おみやげを ゲットしました！",
+                  "3問連続正解達成！ ご当地お土産を解放しました"
+                );
+                const winBtn = pickText(
+                  "くにの データを みる",
+                  "詳細データを見る",
+                  "詳細データを見る"
+                );
+
+                feedbackArea.innerHTML =
+                  '<div class="souvenir-quiz-feedback is-clear">' +
+                  '<span class="reward-tag">' + escapeHtml(winBadge) + "</span>" +
+                  '<h4 class="souvenir-unlock-title">' +
+                  escapeHtml(country.name) +
+                  "「" +
+                  escapeHtml(souvenirName) +
+                  "」</h4>" +
+                  '<p class="souvenir-unlock-note">' + escapeHtml(quiz.explanation) + "</p>" +
+                  '<div class="souvenir-quiz-actions">' +
+                  '<button type="button" id="btn-souvenir-view-detail" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">' +
+                  escapeHtml(winBtn) +
+                  "</button>" +
+                  "</div>" +
+                  "</div>";
+
+                const viewBtn = document.getElementById("btn-souvenir-view-detail");
+                if (viewBtn) {
+                  viewBtn.onclick = function () {
+                    renderStatusBanner();
+                  };
+                }
+              }
+              return;
+            }
+
+            /* 1問目・2問目正解 → 次の問題へ */
+            if (global.TroccoAudio) global.TroccoAudio.playCorrect(clearedNow);
+            const remain = totalSteps - clearedNow;
+            const nextBadge = pickText(
+              "せいかい！ あと " + remain + "もん！",
+              "正解！ あと " + remain + "問でおみやげゲット！",
+              "正解！（" + clearedNow + " / " + totalSteps + "問連続）"
+            );
+            const nextBtnLabel =
+              remain === 1
+                ? pickText("さいごの もんだいへ（だい3もん）", "最後の問題へ（第3問）", "最終問題へ進む（第3問）")
+                : pickText("つぎの もんだいへ（だい" + (clearedNow + 1) + "もん）", "次の問題へ（第" + (clearedNow + 1) + "問）", "次の問題へ進む（第" + (clearedNow + 1) + "問）");
+
+            if (feedbackArea) {
               feedbackArea.innerHTML =
                 '<div class="souvenir-quiz-feedback is-correct">' +
-                '<span class="reward-tag">' + escapeHtml(winBadge) + "</span>" +
-                '<h4 class="souvenir-unlock-title">' +
-                escapeHtml(country.name) +
-                "「" +
-                escapeHtml(souvenirName) +
-                "」</h4>" +
+                '<strong style="color:#15803d;">' + escapeHtml(nextBadge) + "</strong>" +
                 '<p class="souvenir-unlock-note">' + escapeHtml(quiz.explanation) + "</p>" +
                 '<div class="souvenir-quiz-actions">' +
-                '<button type="button" id="btn-souvenir-view-detail" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">' +
-                escapeHtml(winBtn) +
+                '<button type="button" id="btn-souvenir-next-q" class="primary-launch-btn" style="width:auto;min-height:44px;font-size:16px;padding:8px 18px;">' +
+                escapeHtml(nextBtnLabel) +
                 "</button>" +
                 "</div>" +
                 "</div>";
 
-              const viewBtn = document.getElementById("btn-souvenir-view-detail");
-              if (viewBtn) {
-                viewBtn.onclick = function () {
-                  renderStatusBanner();
+              const nextBtn = document.getElementById("btn-souvenir-next-q");
+              if (nextBtn) {
+                nextBtn.onclick = function () {
+                  if (global.TroccoAudio) global.TroccoAudio.playClick();
+                  currentIdx += 1;
+                  renderCurrentQuestion();
                 };
               }
             }
           } else {
+            /* 不正解 → 連続正解リセット */
             if (global.TroccoAudio) global.TroccoAudio.playWrong();
             if (feedbackArea) {
               const loseTitle = pickText(
-                "おしい！ もういちど たしかめてみよう",
-                "おしい！ もういちど 見てみよう",
-                "不正解です。詳細データを確認しましょう"
+                "おしい！ 3もん れんぞく せいかいで おみやげ ゲットだよ",
+                "おしい！ 不正解です（3問連続正解でおみやげゲット）",
+                "不正解です。3問連続正解でお土産が解放されます。"
               );
               const readBtnLabel = pickText(
                 "くにの データを よみなおす",
@@ -1243,9 +1331,9 @@
                 "詳細データを読み直す"
               );
               const retryBtnLabel = pickText(
-                "ちがう クイズに ちょうせん",
-                "ちがう問題でもう一度",
-                "別のジャンルで再挑戦"
+                "1もんめから もういちど",
+                "1問目からもう一度挑戦",
+                "最初から再挑戦（3問）"
               );
 
               feedbackArea.innerHTML =
@@ -1271,7 +1359,8 @@
               const retryBtn = document.getElementById("btn-souvenir-retry");
               if (retryBtn) {
                 retryBtn.onclick = function () {
-                  startSouvenirQuiz();
+                  if (global.TroccoAudio) global.TroccoAudio.playClick();
+                  startNewChallenge();
                 };
               }
             }
