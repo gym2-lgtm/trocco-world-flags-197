@@ -31,7 +31,7 @@
     "mg", "mu", "sc", "km", "st", "cv"
   ]);
 
-  /* 赤道が通過する国・赤道直下エリア（緯度±6度以内） */
+  /* 赤道が通過する国・赤道直下エリア */
   const EQUATOR_CODES = new Set([
     "ec", "co", "br", "st", "ga", "cg", "cd", "ug", "ke", "so", "mv", "id", "ki",
     "sg", "my", "bn", "pw", "nr", "sc", "gq", "cm", "cf", "ss", "rw", "bi", "tz", "sl", "lr", "ci", "gh", "tg", "bj", "ng"
@@ -359,7 +359,7 @@
   }
 
   /* ----------------------------------------------------------------------
-     サブタブ1：全197カ国スタンプ帳の描画
+     サブタブ1：全197カ国スタンプ帳の描画（ナチュラル国旗表示対応）
      ---------------------------------------------------------------------- */
   function renderCountriesGrid(gridEl, stampsMap, filters, onSelectCountry, souvenirsMap) {
     if (!gridEl) return;
@@ -415,11 +415,13 @@
           '" data-country-code="' +
           escapeHtml(c.code) +
           '">' +
+          '<div class="passport-flag-slot">' +
           '<img class="passport-tile-flag" src="' +
           escapeHtml(c.flagUrl) +
           '" alt="' +
           escapeHtml(unlocked ? c.name : "未発見の国旗") +
           '" loading="lazy" />' +
+          "</div>" +
           "<strong>" +
           escapeHtml(unlocked ? c.name : "No." + c.index + " 未発見") +
           "</strong>" +
@@ -452,8 +454,7 @@
   }
 
   /* ----------------------------------------------------------------------
-     サブタブ2：獲得お土産ギャラリーの描画
-     （獲得済み → スタンプ済・3問連続クイズで解放可能 → 未発見 の順に整理）
+     サブタブ2：獲得お土産ギャラリーの描画（ナチュラル国旗表示対応）
      ---------------------------------------------------------------------- */
   function renderSouvenirsGrid(gridEl, stampsMap, unlockedSouvenirsMap, onSelectCountry) {
     if (!gridEl) return;
@@ -488,11 +489,13 @@
           return (
             '<article class="souvenir-tile">' +
             '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">' +
-            '<img class="chip-flag" style="width:48px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #94a3b8;" src="' +
+            '<div class="souvenir-flag-slot">' +
+            '<img class="souvenir-tile-flag" src="' +
             escapeHtml(c.flagUrl) +
             '" alt="' +
             escapeHtml(c.name) +
             '" />' +
+            "</div>" +
             "<div><strong>" +
             escapeHtml(cleanSouvenir) +
             "</strong><br /><span>" +
@@ -520,11 +523,13 @@
           return (
             '<article class="souvenir-tile is-challengeable">' +
             '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">' +
-            '<img style="width:48px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #f59e0b;" src="' +
+            '<div class="souvenir-flag-slot">' +
+            '<img class="souvenir-tile-flag" src="' +
             escapeHtml(c.flagUrl) +
             '" alt="' +
             escapeHtml(c.name) +
             '" />' +
+            "</div>" +
             "<div><strong>" +
             escapeHtml(c.name) +
             pickText("の おみやげ（まだ）", "のおみやげ（未解放）", "のお土産（未解放）") +
