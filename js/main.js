@@ -52,6 +52,11 @@
       unlockedGlossary: [],
       bestEndless: 0,
       totalClearCount: 0,
+      exam: {
+        highestRankIndex: -1,
+        passedRanks: {},
+        bestScores: {}
+      },
       settings: {
         rubyMode: "hard",
         gyroEnabled: false,
@@ -92,7 +97,11 @@
           m.name || "メンバー" + (idx + 1),
           m.avatarCode || "jp"
         );
+        const mergedExam = global.TroccoExam
+          ? global.TroccoExam.normalizeExamRecord(m.exam)
+          : Object.assign({}, base.exam, m.exam || {});
         return Object.assign({}, base, m, {
+          exam: mergedExam,
           settings: Object.assign({}, base.settings, m.settings || {})
         });
       });
@@ -122,6 +131,20 @@
       return m.id === familyStore.activeMemberId;
     });
     return found || familyStore.members[0];
+  }
+
+  function getMemberRankBadgeData(member) {
+    if (global.TroccoExam && typeof global.TroccoExam.getMemberRankInfo === "function") {
+      return global.TroccoExam.getMemberRankInfo(member);
+    }
+    return {
+      hasRank: false,
+      index: -1,
+      name: "未受検",
+      shortLabel: "検定未受検",
+      tier: "none",
+      nextRank: null
+    };
   }
 
   function setActiveMember(memberId) {
@@ -195,6 +218,7 @@
 
   function updateTopbarUI() {
     const member = getActiveMember();
+    const rankInfo = getMemberRankBadgeData(member);
     const avatarCountry =
       global.CountryData && member.avatarCode
         ? global.CountryData.getByCode(member.avatarCode)
@@ -202,14 +226,27 @@
 
     const topName = document.getElementById("topbar-member-name");
     const topFlag = document.getElementById("topbar-member-flag");
+    const topRankBadge = document.getElementById("topbar-rank-badge");
     const topRuby = document.getElementById("topbar-ruby-label");
     const resultRuby = document.getElementById("result-ruby-label");
     const muteBtn = document.getElementById("btn-topbar-mute");
+    const homeExamSub = document.getElementById("home-exam-sub");
 
     if (topName) topName.textContent = member.name;
     if (topFlag && avatarCountry) {
       topFlag.src = avatarCountry.flagUrl;
       topFlag.alt = avatarCountry.name;
+    }
+
+    if (topRankBadge) {
+      topRankBadge.textContent = rankInfo.hasRank ? rankInfo.name : "未受検";
+      topRankBadge.className = "rank-pill-badge is-" + rankInfo.tier;
+    }
+
+    if (homeExamSub) {
+      homeExamSub.textContent = rankInfo.hasRank
+        ? "現在：" + rankInfo.name + (rankInfo.nextRank ? "（次は" + rankInfo.nextRank.name + "）" : "（最高段位）")
+        : "5級〜五段に挑戦";
     }
 
     const rubyLabel = getRubyModeLabel(member.settings.rubyMode);
@@ -237,6 +274,10 @@
         const isAct = m.id === active.id;
         const flagCountry = global.CountryData ? global.CountryData.getByCode(m.avatarCode) : null;
         const flagUrl = flagCountry ? flagCountry.flagUrl : "https://flagcdn.com/jp.svg";
+        const rInfo = getMemberRankBadgeData(m);
+        const badgeHtml = rInfo.hasRank
+          ? '<span class="rank-pill-badge is-' + rInfo.tier + '">' + rInfo.name + "</span>"
+          : "";
         return (
           '<button type="button" class="family-pill ' +
           (isAct ? "is-active" : "") +
@@ -251,6 +292,7 @@
           "<span>" +
           m.name +
           "</span>" +
+          badgeHtml +
           "</button>"
         );
       })
@@ -270,9 +312,12 @@
     if (summaryEl && global.TroccoPassport) {
       const stats = global.TroccoPassport.computeProgressStats(active.stamps);
       const souvenirCount = Object.keys(active.souvenirs || {}).length;
+      const rInfo = getMemberRankBadgeData(active);
       summaryEl.textContent =
         active.name +
-        "の記録：図鑑制覇 " +
+        "の記録：検定 " +
+        rInfo.shortLabel +
+        " ｜ 図鑑制覇 " +
         stats.totalUnlocked +
         " / " +
         stats.totalCount +
@@ -698,7 +743,7 @@
       if (detourBanner) {
         detourBanner.hidden = false;
         detourBanner.textContent =
-         (isTimeUpCenter ? "時間切れ！分岐の真ん中に衝突（正解は「" : "ルート不正解（正解は「") +
+          (isTimeUpCenter ? "時間切れ！分岐の真ん中に衝突（正解は「" : "ルート不正解（正解は「") +
           evalResult.record.target.name +
           "」）｜ 仮設迂回レールを通過して本線へ合流します";
       }
@@ -801,10 +846,16 @@
     if (shareBtn && global.TroccoShare && global.TroccoPassport) {
       shareBtn.onclick = function () {
         const progressStats = global.TroccoPassport.computeProgressStats(member.stamps);
+        const rankInfo = getMemberRankBadgeData(member);
         global.TroccoShare.openShareModal(
           {
             session: activeSession,
-            profile: { name: member.name, avatarCode: member.avatarCode },
+            profile: {
+              name: member.name,
+              avatarCode: member.avatarCode,
+              rankName: rankInfo.shortLabel,
+              rankTier: rankInfo.tier
+            },
             progressStats: progressStats,
             souvenirCountry: souvenirCountry
           },
@@ -859,6 +910,23 @@
     if (exEl) exEl.textContent = termObj.example;
 
     if (modal) modal.hidden = false;
+  }
+
+  function openExamScreen() {
+    const member = getActiveMember();
+    showScreen("screen-exam");
+    if (global.TroccoExam && typeof global.TroccoExam.renderExamScreen === "function") {
+      global.TroccoExam.renderExamScreen(member, {
+        onExamUpdated: function (updatedMember, rank, passed, newlyPromoted) {
+          saveFamilyStore();
+          refreshAllProfileUI();
+          if (passed && newlyPromoted) {
+            showToast("地理マスター検定「" + rank.name + "」に合格しました！");
+          }
+        },
+        onNotify: showToast
+      });
+    }
   }
 
   function openPassportScreen() {
@@ -930,16 +998,21 @@
     const rows = familyStore.members.map(function (m) {
       const stats = global.TroccoPassport.computeProgressStats(m.stamps);
       const souvenirCount = Object.keys(m.souvenirs || {}).length;
+      const rankInfo = getMemberRankBadgeData(m);
       return {
         member: m,
         stats: stats,
-        souvenirCount: souvenirCount
+        souvenirCount: souvenirCount,
+        rankInfo: rankInfo
       };
     });
 
     rows.sort(function (a, b) {
       if (b.stats.totalUnlocked !== a.stats.totalUnlocked) {
         return b.stats.totalUnlocked - a.stats.totalUnlocked;
+      }
+      if (b.rankInfo.index !== a.rankInfo.index) {
+        return b.rankInfo.index - a.rankInfo.index;
       }
       return (b.member.bestEndless || 0) - (a.member.bestEndless || 0);
     });
@@ -951,6 +1024,13 @@
           ? global.CountryData.getByCode(item.member.avatarCode)
           : null;
         const flagUrl = flagCountry ? flagCountry.flagUrl : "https://flagcdn.com/jp.svg";
+        const rInfo = item.rankInfo;
+        const rankBadgeHtml =
+          '<span class="rank-pill-badge is-' +
+          rInfo.tier +
+          '">' +
+          (rInfo.hasRank ? rInfo.name : "未受検") +
+          "</span>";
 
         return (
           "<tr>" +
@@ -966,6 +1046,9 @@
           '" /><span>' +
           item.member.name +
           "</span></div></td>" +
+          "<td>" +
+          rankBadgeHtml +
+          "</td>" +
           "<td><strong>" +
           item.stats.totalUnlocked +
           " / " +
@@ -1115,6 +1198,14 @@
     if (startBtn) {
       startBtn.onclick = function () {
         startNewGame();
+      };
+    }
+
+    const examBtn = document.getElementById("btn-open-exam");
+    if (examBtn) {
+      examBtn.onclick = function () {
+        if (global.TroccoAudio) global.TroccoAudio.playClick();
+        openExamScreen();
       };
     }
 
