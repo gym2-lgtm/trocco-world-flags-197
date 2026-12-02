@@ -1257,3 +1257,174 @@ body {
 #modal-glossary {
   z-index: 75;
 }
+/* ==========================================================================
+   レイヤー順修正（用語辞典を詳細データより最前面に表示）
+   ＆ 案A：お土産解放テスト用スタイル
+   ========================================================================== */
+#modal-glossary {
+  z-index: 75;
+}
+
+.stamp-souvenir {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+.stamp-souvenir-ready {
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px dashed #ea580c;
+}
+
+.souvenir-tile.is-challengeable {
+  border-color: #ea580c;
+  background: #fff7ed;
+}
+
+.souvenir-tile-action {
+  margin-top: 10px;
+}
+
+.souvenir-unlock-banner {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 2px solid #f59e0b;
+  background: #fffbeb;
+}
+
+.souvenir-unlock-banner.is-unlocked {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+
+.souvenir-unlock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.souvenir-unlock-title {
+  margin: 0;
+  font-size: 18px;
+  color: #0f2942;
+}
+
+.souvenir-unlock-desc {
+  margin: 6px 0 0;
+  color: #334155;
+  font-size: 16px;
+}
+
+.souvenir-quiz-panel {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 2px solid #2563eb;
+  background: #f8fafc;
+}
+
+.souvenir-quiz-category {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-weight: bold;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.souvenir-quiz-question {
+  margin: 0 0 14px;
+  font-size: 19px;
+  color: #0f2942;
+  line-height: 1.5;
+}
+
+.souvenir-quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.souvenir-option-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 16px;
+  line-height: 1.5;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.souvenir-option-btn:hover:not(:disabled) {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.souvenir-option-btn:disabled {
+  cursor: default;
+}
+
+.souvenir-option-btn.is-correct {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #14532d;
+  font-weight: bold;
+}
+
+.souvenir-option-btn.is-wrong {
+  border-color: #dc2626;
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.souvenir-option-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #0f2942;
+  font-weight: bold;
+}
+
+.souvenir-quiz-feedback {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+}
+
+.souvenir-quiz-feedback.is-correct {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  color: #14532d;
+}
+
+.souvenir-quiz-feedback.is-wrong {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+
+.souvenir-quiz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
