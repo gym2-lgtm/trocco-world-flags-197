@@ -17,6 +17,7 @@
     <button type="button" id="btn-topbar-profile" class="topbar-pill" title="プレイヤー切替・設定">
       <img id="topbar-member-flag" class="topbar-flag" src="https://flagcdn.com/jp.svg" alt="日本" />
       <span id="topbar-member-name">たろう</span>
+      <span id="topbar-member-rank" class="rank-pill-badge">見習い</span>
     </button>
     <div class="topbar-actions">
       <button type="button" id="btn-topbar-ruby" class="topbar-pill">
@@ -130,6 +131,7 @@
       <div class="title-cta-stack">
         <button type="button" id="btn-start-game" class="primary-launch-btn">トロッコ出発！</button>
         <div class="subnav-grid">
+          <button type="button" id="btn-open-exam" class="secondary-nav-btn exam-nav-btn">地理マスター検定</button>
           <button type="button" id="btn-open-passport" class="secondary-nav-btn">パスポート図鑑</button>
           <button type="button" id="btn-open-ranking" class="secondary-nav-btn">家族ランキング</button>
           <button type="button" id="btn-open-settings" class="secondary-nav-btn">設定・プロフィール</button>
@@ -297,6 +299,7 @@
               <tr>
                 <th>順位</th>
                 <th>メンバー</th>
+                <th>認定段位</th>
                 <th>図鑑制覇率</th>
                 <th>エンドレス最高</th>
                 <th>お土産</th>
@@ -369,6 +372,55 @@
     </div>
   </section>
 
+  <!-- 7. 地理マスター検定画面（5級〜五段） -->
+  <section id="screen-exam" class="screen" hidden>
+    <div class="screen-inner">
+      <!-- 7-A. 級・段位一覧ロビー -->
+      <div id="exam-lobby-view">
+        <div class="panel-card">
+          <div class="panel-header-row">
+            <h2 class="panel-title">地理マスター検定（5級〜五段）</h2>
+            <button type="button" class="pill-btn btn-back-home">ホームへ戻る</button>
+          </div>
+          <div id="exam-current-rank-banner"></div>
+        </div>
+        <div id="exam-rank-grid" class="exam-rank-grid"></div>
+      </div>
+
+      <!-- 7-B. 検定試験プレイ画面 -->
+      <div id="exam-quiz-view" hidden>
+        <div class="panel-card">
+          <div class="panel-header-row">
+            <span id="exam-quiz-rank-badge" class="rank-pill-badge">地理マスター検定 5級</span>
+            <button type="button" id="btn-exam-quit" class="pill-btn">検定を中断</button>
+          </div>
+          <div class="exam-quiz-status-row">
+            <span id="exam-quiz-progress" class="hud-badge">第1問 ／ 全10問</span>
+            <span id="exam-quiz-pass-rule" class="geo-tag-badge">合格ライン：8問以上</span>
+            <span id="exam-quiz-genre" class="geo-tag-badge">国旗クイズ</span>
+          </div>
+          <div id="exam-quiz-flag-wrap" class="exam-quiz-flag-wrap">
+            <img id="exam-quiz-flag-img" class="question-flag" src="https://flagcdn.com/jp.svg" alt="検定問題の国旗" />
+          </div>
+          <h3 id="exam-quiz-question" class="exam-quiz-question"></h3>
+          <div id="exam-quiz-options" class="exam-options-grid"></div>
+          <div id="exam-quiz-feedback" hidden></div>
+        </div>
+      </div>
+
+      <!-- 7-C. 検定結果・合格証画面 -->
+      <div id="exam-result-view" hidden>
+        <div class="panel-card">
+          <div id="exam-result-certificate-wrap"></div>
+        </div>
+        <div class="panel-card">
+          <h3 class="panel-title">今回の検定問題 振り返り</h3>
+          <div id="exam-result-review-list" class="exam-review-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- モーダル1：タップ式・地理ことば辞典 -->
   <div id="modal-glossary" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="glossary-modal-title">
@@ -423,6 +475,7 @@
   <script src="./js/quiz.js"></script>
   <script src="./js/report.js"></script>
   <script src="./js/passport.js"></script>
+  <script src="./js/exam.js"></script>
   <script src="./js/share.js"></script>
   <script src="./js/main.js"></script>
 </body>
