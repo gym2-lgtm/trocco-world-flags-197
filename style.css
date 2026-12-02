@@ -1253,3 +1253,7 @@ body {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   margin: 4px 0 2px;
 }
+/* 用語辞典モーダルを詳細データより最前面に表示 */
+#modal-glossary {
+  z-index: 75;
+}
