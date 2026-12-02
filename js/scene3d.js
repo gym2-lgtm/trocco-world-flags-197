@@ -1,12 +1,13 @@
 /* ==========================================================================
    js/scene3d.js
    トロッコアドベンチャー：ワールドフラッグ197
-   Three.js リアル3D空間エンジン
+   Three.js リアル3D空間エンジン（WebGL無効時の2D安全フォールバック対応）
    - PBRマテリアル（岩壁・石畳・木製枕木・錆びた鉄レール・布の織り目）
    - 画質3段階切替（high / medium / low）
    - 2問ごとの5エリア変化（鉱山洞窟→渓谷→古代遺跡→火山地帯→星空の空中レール）
    - 風になびく3D国旗アニメーション＆専用スポットライト
    - ポイント切替火花パーティクル・カメラロール・仮設迂回レール・落下無重力演出
+   - WebGL利用不可環境でもボタンやゲーム進行を止めないフォールバック処理
    ========================================================================== */
 
 (function (global) {
@@ -100,6 +101,7 @@
   let scene = null;
   let camera = null;
   let initialized = false;
+  let webglAvailable = false;
   let animFrameId = null;
   let lastTimestamp = 0;
   let elapsedTotal = 0;
@@ -162,6 +164,41 @@
   const pbrCache = {};
 
   /* ----------------------------------------------------------------------
+     WebGL利用不可時の2D背景フォールバック
+     ---------------------------------------------------------------------- */
+  function toCssHex(num) {
+    return "#" + Number(num || 0).toString(16).padStart(6, "0");
+  }
+
+  function applyFallbackBackground(areaId) {
+    if (!canvas) return;
+    const cfg = AREA_CONFIGS[areaId] || AREA_CONFIGS[1];
+    const topCol = toCssHex(cfg.skyColor);
+    const midCol = toCssHex(cfg.fogColor);
+    const bottomCol = toCssHex(cfg.groundColor);
+    canvas.style.background =
+      "linear-gradient(180deg, " + topCol + " 0%, " + midCol + " 55%, " + bottomCol + " 100%)";
+  }
+
+  function enterFallbackMode(reason, err) {
+    if (animFrameId) {
+      global.cancelAnimationFrame(animFrameId);
+      animFrameId = null;
+    }
+    if (err) {
+      console.warn("[TroccoScene3D] " + reason, err);
+    } else {
+      console.warn("[TroccoScene3D] " + reason);
+    }
+    renderer = null;
+    scene = null;
+    camera = null;
+    webglAvailable = false;
+    initialized = true;
+    applyFallbackBackground(currentArea);
+  }
+
+  /* ----------------------------------------------------------------------
      プロシージャル PBR テクスチャ＆法線マップ生成（オフラインでもリアル質感）
      ---------------------------------------------------------------------- */
   function createNoiseCanvas(size, baseRgb, variation, patternType) {
@@ -185,7 +222,7 @@
           const by = Math.floor(y / (size / 4));
           const edgeX = x % (size / 4) < 3;
           const edgeY = y % (size / 4) < 3;
-          const blockTint = ((bx + by) % 2 === 0 ? 10 : -10);
+          const blockTint = (bx + by) % 2 === 0 ? 10 : -10;
           grain += blockTint - (edgeX || edgeY ? 35 : 0);
         } else if (patternType === "cloth") {
           const weave = ((x % 4 === 0 ? 1 : 0) + (y % 4 === 0 ? 1 : 0)) * 6;
@@ -262,44 +299,82 @@
   }
 
   /* ----------------------------------------------------------------------
-     初期化・レンダラー構築
+     初期化・レンダラー構築（WebGL無効時は安全に2D背景へフォールバック）
      ---------------------------------------------------------------------- */
   function init(canvasEl) {
     if (initialized) return;
     canvas = canvasEl || document.getElementById("trocco-canvas");
-    if (!canvas || typeof THREE === "undefined") return;
+    if (!canvas) return;
 
-    renderer = new THREE.WebGLRenderer({
-      canvas: canvas,
-      antialias: true,
-      powerPreference: "high-performance"
-    });
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    if (typeof THREE === "undefined") {
+      enterFallbackMode("Three.jsが読み込まれていないため、2D背景モードで起動します。");
+      return;
+    }
 
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(AREA_CONFIGS[1].skyColor);
-    scene.fog = new THREE.FogExp2(AREA_CONFIGS[1].fogColor, AREA_CONFIGS[1].fogDensity);
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: true,
+        powerPreference: "high-performance"
+      });
+    } catch (primaryErr) {
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          antialias: false
+        });
+      } catch (fallbackErr) {
+        enterFallbackMode(
+          "WebGLコンテキストを作成できないため、2D背景モードで続行します。",
+          fallbackErr
+        );
+        return;
+      }
+    }
 
-    camera = new THREE.PerspectiveCamera(58, global.innerWidth / global.innerHeight, 0.1, 180);
-    camera.position.set(currentX, 2.35, 6.2);
-    camera.lookAt(0, 1.8, -14);
+    try {
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
 
-    setupLights();
-    buildTrackSystem();
-    buildEnvironmentProps();
-    buildGateAndFlags();
-    buildTroccoCart();
-    buildSparkParticles();
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(AREA_CONFIGS[1].skyColor);
+      scene.fog = new THREE.FogExp2(AREA_CONFIGS[1].fogColor, AREA_CONFIGS[1].fogDensity);
 
-    setQuality(currentQuality);
-    setArea(1);
+      camera = new THREE.PerspectiveCamera(58, global.innerWidth / global.innerHeight, 0.1, 180);
+      camera.position.set(currentX, 2.35, 6.2);
+      camera.lookAt(0, 1.8, -14);
 
-    global.addEventListener("resize", handleResize);
-    initialized = true;
-    lastTimestamp = performance.now();
-    animFrameId = global.requestAnimationFrame(animate);
+      setupLights();
+      buildTrackSystem();
+      buildEnvironmentProps();
+      buildGateAndFlags();
+      buildTroccoCart();
+      buildSparkParticles();
+
+      setQuality(currentQuality);
+      setArea(1);
+
+      canvas.addEventListener(
+        "webglcontextlost",
+        function (ev) {
+          ev.preventDefault();
+          enterFallbackMode("WebGLコンテキストが切断されたため、2D背景モードへ切り替えました。");
+        },
+        false
+      );
+
+      global.addEventListener("resize", handleResize);
+      webglAvailable = true;
+      initialized = true;
+      lastTimestamp = performance.now();
+      animFrameId = global.requestAnimationFrame(animate);
+    } catch (setupErr) {
+      enterFallbackMode(
+        "3Dシーンの初期化に失敗したため、2D背景モードで続行します。",
+        setupErr
+      );
+    }
   }
 
   function setupLights() {
@@ -686,7 +761,7 @@
   }
 
   function triggerSparkBurst(side) {
-    if (!sparkSystem) return;
+    if (!sparkSystem || !webglAvailable) return;
     const posAttr = sparkSystem.geometry.attributes.position;
     const spawnX = side === "right" ? 1.35 : -1.35;
     const count = currentQuality === "low" ? 28 : currentQuality === "medium" ? 55 : SPARK_MAX;
@@ -731,7 +806,7 @@
      ---------------------------------------------------------------------- */
   function setQuality(quality) {
     currentQuality = quality === "high" || quality === "low" ? quality : "medium";
-    if (!renderer) return;
+    if (!renderer || !webglAvailable) return;
 
     const maxDpr = currentQuality === "high" ? 2.0 : currentQuality === "medium" ? 1.5 : 1.0;
     renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, maxDpr));
@@ -748,7 +823,12 @@
     const id = Math.max(1, Math.min(5, Number(areaIndex) || 1));
     currentArea = id;
     const cfg = AREA_CONFIGS[id];
-    if (!scene || !cfg) return;
+    if (!cfg) return;
+
+    if (!scene || !webglAvailable) {
+      applyFallbackBackground(id);
+      return;
+    }
 
     scene.background = new THREE.Color(cfg.skyColor);
     scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
@@ -778,7 +858,7 @@
   }
 
   function loadFlagTextureIntoMesh(mesh, url) {
-    if (!mesh || !textureLoader || !url) return;
+    if (!mesh || !textureLoader || !url || !webglAvailable) return;
     textureLoader.load(
       url,
       function (tex) {
@@ -813,6 +893,7 @@
     if (leftSignMesh) leftSignMesh.visible = false;
     if (rightSignMesh) rightSignMesh.visible = false;
   }
+
   function setSelectedSide(side, withSpark) {
     const nextSide = side === "right" ? "right" : side === "left" ? "left" : "center";
     const changed = selectedSide !== nextSide;
@@ -824,6 +905,7 @@
       triggerSparkBurst(selectedSide);
     }
   }
+
   function setRunningState(nextState) {
     runningState = nextState || "running";
     if (runningState === "falling") {
@@ -853,7 +935,7 @@
   }
 
   function handleResize() {
-    if (!renderer || !camera) return;
+    if (!renderer || !camera || !webglAvailable) return;
     camera.aspect = global.innerWidth / global.innerHeight;
     camera.updateProjectionMatrix();
     setQuality(currentQuality);
@@ -863,8 +945,8 @@
      メインアニメーションループ（60fpsターゲット）
      ---------------------------------------------------------------------- */
   function animate(now) {
+    if (!renderer || !scene || !camera || !webglAvailable) return;
     animFrameId = global.requestAnimationFrame(animate);
-    if (!renderer || !scene || !camera) return;
 
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTimestamp) / 1000));
     lastTimestamp = now;
@@ -989,6 +1071,9 @@
     setSelectedSide: setSelectedSide,
     setRunningState: setRunningState,
     triggerSparkBurst: triggerSparkBurst,
-    resetPosition: resetPosition
+    resetPosition: resetPosition,
+    isWebGLAvailable: function () {
+      return webglAvailable;
+    }
   };
 })(window);
