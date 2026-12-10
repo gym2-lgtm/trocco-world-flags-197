@@ -1,8 +1,10 @@
 /* ==========================================================================
    js/audio.js
-   トロッコアドベンチャー：ワールドフラッグ197
-   外部音源不要の Web Audio API サウンドエンジン
-   （走行音ループ・ポイント切替ガチャン音・残り3秒警告・ブブー音・落下無重力音）
+   トロッコアドベンチャー：ワールドフラッグ197（v3）
+   Web Audio API サウンドエンジン
+   - トロッコ走行音 ／ ジェット機エンジン音（197カ国制覇特典）切替
+   - マリオカート風 スタートカウントダウン音（3・2・1・出発！）
+   - 航空祭ファンファーレ ＆ 通常クリアファンファーレ
    ========================================================================== */
 
 (function (global) {
@@ -13,8 +15,8 @@
   let ctx = null;
   let masterGain = null;
   let muted = false;
+  let soundTheme = "trocco"; /* "trocco" | "jet" */
 
-  /* 走行音ループ管理用 */
   let railRunning = false;
   let railTimerId = null;
   let railSpeed = 1.0;
@@ -58,27 +60,48 @@
     return muted;
   }
 
-  /* ----------------------------------------------------------------------
-     レールの継ぎ目音（1回分の「ガタン」または「ゴトン」）
-     ---------------------------------------------------------------------- */
+  function setSoundTheme(theme) {
+    soundTheme = theme === "jet" ? "jet" : "trocco";
+  }
+
+  function triggerJetPulse() {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain || !noiseBuffer) return;
+
+    const now = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(detourMode ? 520 : 280 * Math.max(0.7, railSpeed), now);
+
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(detourMode ? 0.22 : 0.14, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(masterGain);
+    src.start(now, Math.random() * 0.6, 0.35);
+  }
+
   function triggerRailClack(isHeavy, isDetour) {
+    if (soundTheme === "jet") {
+      triggerJetPulse();
+      return;
+    }
     if (muted) return;
     const audioCtx = ensureContext();
     if (!audioCtx || !masterGain) return;
 
     const now = audioCtx.currentTime;
-
-    /* 低音の車輪衝撃 */
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = isDetour ? "sawtooth" : "triangle";
 
-    const baseFreq = isDetour
-      ? 65 + Math.random() * 45
-      : isHeavy
-      ? 88
-      : 72;
-
+    const baseFreq = isDetour ? 65 + Math.random() * 45 : isHeavy ? 88 : 72;
     osc.frequency.setValueAtTime(baseFreq, now);
     osc.frequency.exponentialRampToValueAtTime(28, now + 0.085);
 
@@ -92,11 +115,9 @@
     osc.start(now);
     osc.stop(now + 0.1);
 
-    /* 金属レールの擦れノイズ */
     if (noiseBuffer) {
       const src = audioCtx.createBufferSource();
       src.buffer = noiseBuffer;
-
       const filter = audioCtx.createBiquadFilter();
       filter.type = "bandpass";
       filter.frequency.value = isDetour ? 1100 + Math.random() * 600 : 1650;
@@ -109,28 +130,24 @@
       src.connect(filter);
       filter.connect(nGain);
       nGain.connect(masterGain);
-
-      const offset = Math.random() * 0.8;
-      src.start(now, offset, 0.08);
+      src.start(now, Math.random() * 0.8, 0.08);
     }
   }
 
   function scheduleNextRailTick() {
     if (!railRunning) return;
-
-    /* ガタン・ゴトン（2連拍）のリズムを作る */
     const isFirstOfPair = beatStep % 2 === 0;
     triggerRailClack(isFirstOfPair, detourMode);
     beatStep++;
 
-    const speedFactor = Math.max(0.5, Math.min(2.2, railSpeed));
-    let delayMs = isFirstOfPair ? 125 : 320;
-    if (detourMode) {
-      delayMs = 85 + Math.random() * 75;
-    } else {
-      delayMs = delayMs / speedFactor;
+    if (soundTheme === "jet") {
+      railTimerId = global.setTimeout(scheduleNextRailTick, 210);
+      return;
     }
 
+    const speedFactor = Math.max(0.5, Math.min(2.2, railSpeed));
+    let delayMs = isFirstOfPair ? 125 : 320;
+    delayMs = detourMode ? 85 + Math.random() * 75 : delayMs / speedFactor;
     railTimerId = global.setTimeout(scheduleNextRailTick, delayMs);
   }
 
@@ -158,17 +175,59 @@
     detourMode = Boolean(active);
   }
 
-  /* ----------------------------------------------------------------------
-     ポイント切替時の「ガチャン！」音
-     ---------------------------------------------------------------------- */
+  /* スタートカウントダウン音（3・2・1：プッ ／ 出発！：ポーン！） */
+  function playCountdownBeep(isGo) {
+    if (muted) return;
+    const audioCtx = ensureContext();
+    if (!audioCtx || !masterGain) return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+
+    const dur = isGo ? 0.42 : 0.16;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
   function playSwitch() {
     if (muted) return;
     const audioCtx = ensureContext();
     if (!audioCtx || !masterGain) return;
 
     const now = audioCtx.currentTime;
+    if (soundTheme === "jet") {
+      /* ジェット機のロール旋回音（シュバッ！） */
+      if (noiseBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(650, now);
+        bp.frequency.exponentialRampToValueAtTime(2200, now + 0.14);
+        bp.Q.value = 2.4;
 
-    /* 1打目「ガ」＋2打目「チャン」 */
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.26, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(masterGain);
+        src.start(now, 0.2, 0.2);
+      }
+      return;
+    }
+
     [0, 0.055].forEach(function (delay, idx) {
       const t = now + delay;
       const osc = audioCtx.createOscillator();
@@ -186,29 +245,8 @@
       osc.start(t);
       osc.stop(t + 0.09);
     });
-
-    /* 金属火花の高音ノイズ */
-    if (noiseBuffer) {
-      const src = audioCtx.createBufferSource();
-      src.buffer = noiseBuffer;
-      const hp = audioCtx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 2800;
-
-      const nGain = audioCtx.createGain();
-      nGain.gain.setValueAtTime(0.18, now + 0.04);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-
-      src.connect(hp);
-      hp.connect(nGain);
-      nGain.connect(masterGain);
-      src.start(now + 0.04, 0.1, 0.13);
-    }
   }
 
-  /* ----------------------------------------------------------------------
-     残り3秒カウントダウン警告音
-     ---------------------------------------------------------------------- */
   function playTickWarning(secondsLeft) {
     if (muted) return;
     const audioCtx = ensureContext();
@@ -217,10 +255,8 @@
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-
     osc.type = "sine";
-    const freq = secondsLeft <= 1 ? 1046.5 : 880;
-    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.setValueAtTime(secondsLeft <= 1 ? 1046.5 : 880, now);
 
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.25, now + 0.01);
@@ -232,9 +268,6 @@
     osc.stop(now + 0.15);
   }
 
-  /* ----------------------------------------------------------------------
-     正解音（ピンポン＋コンボ上昇）
-     ---------------------------------------------------------------------- */
   function playCorrect(combo) {
     if (muted) return;
     const audioCtx = ensureContext();
@@ -243,9 +276,7 @@
     const now = audioCtx.currentTime;
     const semitoneBoost = Math.min(7, Math.max(0, (Number(combo) || 1) - 1));
     const ratio = Math.pow(2, semitoneBoost / 12);
-    const notes = [659.25 * ratio, 880 * ratio];
-
-    notes.forEach(function (freq, i) {
+    [659.25 * ratio, 880 * ratio].forEach(function (freq, i) {
       const t = now + i * 0.095;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
@@ -263,9 +294,6 @@
     });
   }
 
-  /* ----------------------------------------------------------------------
-     不正解警告音（ブブー）
-     ---------------------------------------------------------------------- */
   function playWrong() {
     if (muted) return;
     const audioCtx = ensureContext();
@@ -291,17 +319,11 @@
     });
   }
 
-  /* ----------------------------------------------------------------------
-     初級ライフ減少時の衝撃＆火花音
-     ---------------------------------------------------------------------- */
   function playLifeLost() {
     playWrong();
     playSwitch();
   }
 
-  /* ----------------------------------------------------------------------
-     落下時の無重力演出音（ピッチ降下＋風切り音）
-     ---------------------------------------------------------------------- */
   function playFall() {
     stopRailLoop();
     if (muted) return;
@@ -309,8 +331,6 @@
     if (!audioCtx || !masterGain) return;
 
     const now = audioCtx.currentTime;
-
-    /* 無重力降下のトーン */
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = "sine";
@@ -325,32 +345,8 @@
     gain.connect(masterGain);
     osc.start(now);
     osc.stop(now + 1.5);
-
-    /* 谷底へ落ちる風切りノイズ */
-    if (noiseBuffer) {
-      const src = audioCtx.createBufferSource();
-      src.buffer = noiseBuffer;
-      const bp = audioCtx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.setValueAtTime(900, now);
-      bp.frequency.exponentialRampToValueAtTime(260, now + 1.4);
-      bp.Q.value = 2.0;
-
-      const nGain = audioCtx.createGain();
-      nGain.gain.setValueAtTime(0.01, now);
-      nGain.gain.linearRampToValueAtTime(0.22, now + 0.25);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
-
-      src.connect(bp);
-      bp.connect(nGain);
-      nGain.connect(masterGain);
-      src.start(now, 0, 1.5);
-    }
   }
 
-  /* ----------------------------------------------------------------------
-     10問制覇・クリアファンファーレ
-     ---------------------------------------------------------------------- */
   function playClearFanfare() {
     stopRailLoop();
     if (muted) return;
@@ -358,12 +354,20 @@
     if (!audioCtx || !masterGain) return;
 
     const now = audioCtx.currentTime;
-    const melody = [
-      { freq: 523.25, time: 0.0, dur: 0.14 },
-      { freq: 659.25, time: 0.14, dur: 0.14 },
-      { freq: 783.99, time: 0.28, dur: 0.14 },
-      { freq: 1046.5, time: 0.44, dur: 0.55 }
-    ];
+    const melody = soundTheme === "jet"
+      ? [
+          { freq: 440, time: 0.0, dur: 0.14 },
+          { freq: 554.37, time: 0.14, dur: 0.14 },
+          { freq: 659.25, time: 0.28, dur: 0.14 },
+          { freq: 880, time: 0.42, dur: 0.18 },
+          { freq: 1108.73, time: 0.62, dur: 0.6 }
+        ]
+      : [
+          { freq: 523.25, time: 0.0, dur: 0.14 },
+          { freq: 659.25, time: 0.14, dur: 0.14 },
+          { freq: 783.99, time: 0.28, dur: 0.14 },
+          { freq: 1046.5, time: 0.44, dur: 0.55 }
+        ];
 
     melody.forEach(function (n) {
       const t = now + n.time;
@@ -383,9 +387,6 @@
     });
   }
 
-  /* ----------------------------------------------------------------------
-     UI操作クリック音
-     ---------------------------------------------------------------------- */
   function playClick() {
     if (muted) return;
     const audioCtx = ensureContext();
@@ -411,10 +412,12 @@
     unlock: ensureContext,
     setMuted: setMuted,
     isMuted: isMuted,
+    setSoundTheme: setSoundTheme,
     startRailLoop: startRailLoop,
     stopRailLoop: stopRailLoop,
     setRailSpeed: setRailSpeed,
     setDetourRattle: setDetourRattle,
+    playCountdownBeep: playCountdownBeep,
     playSwitch: playSwitch,
     playTickWarning: playTickWarning,
     playCorrect: playCorrect,
