@@ -1,7 +1,10 @@
 /* ==========================================================================
    js/main.js
-   トロッコアドベンチャー：ワールドフラッグ197（v2）
-   メインアプリケーション統括コントローラ（トロッコ改造スタジオ＆データ引き継ぎ対応）
+   トロッコアドベンチャー：ワールドフラッグ197（v3.1）
+   - マリオカート風スタートカウントダウン（3・2・1・出発！）
+   - クリア後ウイニングセレモニー（360度カメラ周回演出）
+   - トロッコ改造スタジオ（国旗掲揚・国旗ラッピング・197カ国制覇ブルーインパルス）
+   - 既存データ完全保持 ＆ 保護者用データ書き出し・復元
    ========================================================================== */
 
 (function (global) {
@@ -37,6 +40,9 @@
   let timerFrameId = null;
   let lastFrameTime = 0;
 
+  let countdownFrameId = null;
+  let ceremonyTimerId = null;
+
   let gyroBaselineGamma = null;
   let lastRawGamma = null;
   let toastTimerId = null;
@@ -55,13 +61,16 @@
       garage: global.FlagGarage
         ? global.FlagGarage.getDefaultGarageConfig()
         : {
+            vehicle: "trocco",
+            soundTheme: "trocco",
             tone: "one",
             mainColor: "red",
             subColor: "ivory",
+            flagCode: "jp",
             finish: "matte",
             wheel: "steel",
             front: "single",
-            back: "none",
+            back: "flag_pole",
             number: "01",
             plateStyle: "white"
           },
@@ -83,7 +92,7 @@
     const m2 = createMemberProfile("member_papa", "パパ", "us");
     const m3 = createMemberProfile("member_mama", "ママ", "fr");
     return {
-      version: 2,
+      version: 3,
       activeMemberId: m1.id,
       muted: false,
       members: [m1, m2, m3]
@@ -135,7 +144,7 @@
     try {
       global.localStorage.setItem(FAMILY_STORAGE_KEY, JSON.stringify(familyStore));
     } catch (e) {
-      /* 容量制限等は無視 */
+      /* ignore */
     }
   }
 
@@ -183,7 +192,7 @@
     }
     toastTimerId = global.setTimeout(function () {
       el.hidden = true;
-    }, 2800);
+    }, 3000);
   }
 
   function showScreen(screenId) {
@@ -192,7 +201,9 @@
       sec.hidden = sec.id !== screenId;
     });
     const isStudio = screenId === "screen-garage";
+    const isPlaying = screenId === "screen-play";
     document.body.classList.toggle("is-garage-studio", isStudio);
+    document.body.classList.toggle("is-playing-mode", isPlaying);
     if (global.TroccoScene3D && typeof global.TroccoScene3D.setMode === "function") {
       global.TroccoScene3D.setMode(isStudio ? "studio" : "play");
     }
@@ -221,8 +232,13 @@
       }
     }
 
-    if (global.TroccoAudio && typeof global.TroccoAudio.setMuted === "function") {
-      global.TroccoAudio.setMuted(Boolean(familyStore.muted));
+    if (global.TroccoAudio) {
+      if (typeof global.TroccoAudio.setMuted === "function") {
+        global.TroccoAudio.setMuted(Boolean(familyStore.muted));
+      }
+      if (typeof global.TroccoAudio.setSoundTheme === "function") {
+        global.TroccoAudio.setSoundTheme((member.garage && member.garage.soundTheme) || "trocco");
+      }
     }
 
     updateTopbarUI();
@@ -490,11 +506,37 @@
     saveFamilyStore();
   }
 
+  function setPlayVisualPhase(phase) {
+    const hud = document.getElementById("play-hud-top");
+    const promptCard = document.getElementById("play-prompt-card");
+    const controls = document.getElementById("play-route-controls");
+    const cdOverlay = document.getElementById("play-countdown-overlay");
+    const cerOverlay = document.getElementById("play-ceremony-overlay");
+
+    if (hud) hud.hidden = phase !== "quiz";
+    if (promptCard) promptCard.hidden = phase !== "quiz";
+    if (controls) controls.hidden = phase !== "quiz";
+    if (cdOverlay) cdOverlay.hidden = phase !== "countdown";
+    if (cerOverlay) cerOverlay.hidden = phase !== "ceremony";
+  }
+
+  function cancelCountdownAndCeremony() {
+    if (countdownFrameId !== null) {
+      global.cancelAnimationFrame(countdownFrameId);
+      countdownFrameId = null;
+    }
+    if (ceremonyTimerId !== null) {
+      global.clearTimeout(ceremonyTimerId);
+      ceremonyTimerId = null;
+    }
+  }
+
   function startNewGame(customParams) {
     const member = getActiveMember();
     if (global.TroccoAudio) {
       global.TroccoAudio.unlock();
       global.TroccoAudio.playClick();
+      global.TroccoAudio.setSoundTheme((member.garage && member.garage.soundTheme) || "trocco");
     }
 
     const unlockedMap = {};
@@ -531,27 +573,90 @@
       return;
     }
 
-    selectedSide = "left";
+    cancelCountdownAndCeremony();
+    selectedSide = "center";
     transitionLocked = false;
     questionActive = false;
 
     showScreen("screen-play");
+    setPlayVisualPhase("countdown");
 
+    const firstQ = activeSession.questions[0];
     if (global.TroccoScene3D) {
       global.TroccoScene3D.applyCustomization(member.garage);
-      global.TroccoScene3D.setSelectedSide("left", false);
+      global.TroccoScene3D.setSelectedSide("center", false);
       global.TroccoScene3D.resetPosition();
-      global.TroccoScene3D.setRunningState("running");
+      global.TroccoScene3D.setArea(firstQ.area.id);
+      global.TroccoScene3D.setCountdownProgress(0);
+      global.TroccoScene3D.setRunningState("countdown");
     }
 
     if (global.TroccoAudio) {
       global.TroccoAudio.setDetourRattle(false);
-      global.TroccoAudio.setRailSpeed(1.0);
+      global.TroccoAudio.setRailSpeed(0.7);
       global.TroccoAudio.startRailLoop();
     }
 
-    presentQuestion(activeSession.questions[0]);
-    startTimerLoop();
+    runStartCountdown(function () {
+      setPlayVisualPhase("quiz");
+      if (global.TroccoAudio) global.TroccoAudio.setRailSpeed(1.0);
+      presentQuestion(activeSession.questions[0]);
+      startTimerLoop();
+    });
+  }
+
+  function runStartCountdown(onComplete) {
+    const numEl = document.getElementById("countdown-number");
+    const subEl = document.getElementById("countdown-sub");
+    const member = getActiveMember();
+    const isJet = member && member.garage && member.garage.vehicle === "blue_impulse";
+
+    if (subEl) {
+      subEl.textContent = isJet ? "ブルーインパルス 編隊離陸！" : "マイトロッコ 出発スタンバイ！";
+    }
+
+    const totalSec = 2.4;
+    const startNow = performance.now();
+    let lastStage = -1;
+
+    function step(now) {
+      const elapsed = (now - startNow) / 1000;
+      const ratio = Math.min(1, elapsed / totalSec);
+
+      if (global.TroccoScene3D && typeof global.TroccoScene3D.setCountdownProgress === "function") {
+        global.TroccoScene3D.setCountdownProgress(ratio);
+      }
+
+      let stage = 0;
+      let label = "3";
+      if (elapsed >= 1.95) {
+        stage = 3;
+        label = isJet ? "離陸！" : "出発！";
+      } else if (elapsed >= 1.3) {
+        stage = 2;
+        label = "1";
+      } else if (elapsed >= 0.65) {
+        stage = 1;
+        label = "2";
+      }
+
+      if (stage !== lastStage) {
+        lastStage = stage;
+        if (numEl) numEl.textContent = label;
+        if (global.TroccoAudio && typeof global.TroccoAudio.playCountdownBeep === "function") {
+          global.TroccoAudio.playCountdownBeep(stage === 3);
+        }
+      }
+
+      if (elapsed >= totalSec) {
+        countdownFrameId = null;
+        if (typeof onComplete === "function") onComplete();
+        return;
+      }
+      countdownFrameId = global.requestAnimationFrame(step);
+    }
+
+    countdownFrameId = global.requestAnimationFrame(step);
   }
 
   function presentQuestion(q) {
@@ -567,9 +672,6 @@
     if (global.TroccoScene3D) {
       global.TroccoScene3D.setArea(q.area.id);
       global.TroccoScene3D.setRunningState("running");
-      if (q.index > 0 && q.index % 2 === 0 && typeof global.TroccoScene3D.triggerFrontShowcase === "function") {
-        global.TroccoScene3D.triggerFrontShowcase(2.4);
-      }
       global.TroccoScene3D.setQuestionVisuals({
         mode: q.isReverse ? "reverse" : "normal",
         leftLabel: q.leftLabel,
@@ -616,7 +718,14 @@
 
     if (detourBanner) detourBanner.hidden = true;
     if (promptSub) promptSub.textContent = q.promptSub;
-    if (promptTitle) promptTitle.textContent = q.promptTitle;
+    if (promptTitle) {
+      if (q.isReverse) {
+        promptTitle.hidden = false;
+        promptTitle.textContent = q.promptTitle;
+      } else {
+        promptTitle.hidden = true;
+      }
+    }
 
     if (promptFlagWrap && promptFlagImg) {
       if (q.isReverse) {
@@ -756,15 +865,7 @@
 
     if (evalResult.outcome === "correct") {
       if (global.TroccoAudio) global.TroccoAudio.playCorrect(evalResult.combo);
-      if (global.TroccoScene3D) {
-        global.TroccoScene3D.triggerSparkBurst(selectedSide);
-        if (
-          (evalResult.combo === 3 || evalResult.combo === 5 || evalResult.combo === 8) &&
-          typeof global.TroccoScene3D.triggerFrontShowcase === "function"
-        ) {
-          global.TroccoScene3D.triggerFrontShowcase(2.6);
-        }
-      }
+      if (global.TroccoScene3D) global.TroccoScene3D.triggerSparkBurst(selectedSide);
 
       global.setTimeout(function () {
         if (evalResult.isCompleted) {
@@ -834,7 +935,7 @@
     } else if (evalResult.outcome === "fall") {
       if (global.TroccoAudio) global.TroccoAudio.playFall();
       if (global.TroccoScene3D) global.TroccoScene3D.setRunningState("falling");
-      flashOverlay.hidden = false;
+      if (flashOverlay) flashOverlay.hidden = false;
 
       global.setTimeout(function () {
         if (flashOverlay) flashOverlay.hidden = true;
@@ -845,6 +946,7 @@
 
   function finishGameSession(souvenirCountry) {
     stopTimerLoop();
+    cancelCountdownAndCeremony();
     questionActive = false;
     transitionLocked = false;
 
@@ -858,67 +960,99 @@
       }
     }
 
-    if (global.TroccoScene3D) {
-      global.TroccoScene3D.setRunningState("idle");
-      global.TroccoScene3D.resetPosition();
-    }
-
     recordSessionEndToActiveProfile(activeSession, souvenirCountry);
     refreshAllProfileUI();
 
     const member = getActiveMember();
-    if (beforeUnlocks && global.FlagGarage) {
-      const newlyUnlocked = global.FlagGarage.findNewUnlocks(beforeUnlocks, member);
+    const newlyUnlocked =
+      beforeUnlocks && global.FlagGarage
+        ? global.FlagGarage.findNewUnlocks(beforeUnlocks, member)
+        : [];
+
+    function openResultScreenNow() {
+      cancelCountdownAndCeremony();
+      if (global.TroccoScene3D) {
+        global.TroccoScene3D.setRunningState("idle");
+        global.TroccoScene3D.resetPosition();
+      }
+
       if (newlyUnlocked.length > 0) {
-        showToast("課題クリア！新トロッコパーツ「" + newlyUnlocked[0] + "」が解放されました！");
+        showToast("課題クリア！新カスタム「" + newlyUnlocked[0] + "」が解放されました！");
+      }
+
+      showScreen("screen-result");
+
+      if (global.TroccoReport) {
+        global.TroccoReport.renderResultScreen(
+          activeSession,
+          {
+            souvenirCountry: souvenirCountry,
+            countryProgressMap: member.stamps
+          },
+          {
+            onRetryWrong: function (retryItems) {
+              startNewGame({
+                mode: "retry_wrong",
+                retryItems: retryItems
+              });
+            }
+          }
+        );
+      }
+
+      const shareBtn = document.getElementById("btn-result-share");
+      if (shareBtn && global.TroccoShare && global.TroccoPassport) {
+        shareBtn.onclick = function () {
+          const progressStats = global.TroccoPassport.computeProgressStats(member.stamps);
+          const rankInfo = getMemberRankBadgeData(member);
+          global.TroccoShare.openShareModal(
+            {
+              session: activeSession,
+              profile: {
+                name: member.name,
+                avatarCode: member.avatarCode,
+                rankName: rankInfo.shortLabel,
+                rankTier: rankInfo.tier
+              },
+              progressStats: progressStats,
+              souvenirCountry: souvenirCountry
+            },
+            showToast
+          );
+        };
       }
     }
 
-    showScreen("screen-result");
-
-    if (global.TroccoReport) {
-      global.TroccoReport.renderResultScreen(
-        activeSession,
-        {
-          souvenirCountry: souvenirCountry,
-          countryProgressMap: member.stamps
-        },
-        {
-          onRetryWrong: function (retryItems) {
-            startNewGame({
-              mode: "retry_wrong",
-              retryItems: retryItems
-            });
-          }
-        }
-      );
+    if (!activeSession || activeSession.fellOut) {
+      openResultScreenNow();
+      return;
     }
 
-    const shareBtn = document.getElementById("btn-result-share");
-    if (shareBtn && global.TroccoShare && global.TroccoPassport) {
-      shareBtn.onclick = function () {
-        const progressStats = global.TroccoPassport.computeProgressStats(member.stamps);
-        const rankInfo = getMemberRankBadgeData(member);
-        global.TroccoShare.openShareModal(
-          {
-            session: activeSession,
-            profile: {
-              name: member.name,
-              avatarCode: member.avatarCode,
-              rankName: rankInfo.shortLabel,
-              rankTier: rankInfo.tier
-            },
-            progressStats: progressStats,
-            souvenirCountry: souvenirCountry
-          },
-          showToast
-        );
+    setPlayVisualPhase("ceremony");
+    const cerTitle = document.getElementById("ceremony-title");
+    if (cerTitle) {
+      cerTitle.textContent =
+        activeSession.isNonStopStudy ? "学習ステージ完走！" : "全問制覇クリア！";
+    }
+
+    if (global.TroccoScene3D) {
+      global.TroccoScene3D.setSelectedSide("center", false);
+      global.TroccoScene3D.setRunningState("ceremony");
+    }
+
+    const cerOverlay = document.getElementById("play-ceremony-overlay");
+    if (cerOverlay) {
+      cerOverlay.onclick = function () {
+        openResultScreenNow();
       };
     }
+
+    ceremonyTimerId = global.setTimeout(openResultScreenNow, 3400);
   }
 
   function quitCurrentGame() {
     stopTimerLoop();
+    cancelCountdownAndCeremony();
     questionActive = false;
     transitionLocked = false;
     const flashOverlay = document.getElementById("detour-flash-overlay");
@@ -1500,7 +1634,6 @@
       };
     }
 
-    /* 保護者暗証番号（1192296）＆ データ書き出し・復元 */
     let pinBuf = "";
     const pinModal = document.getElementById("modal-pin");
     const pinDisp = document.getElementById("pin-display");
