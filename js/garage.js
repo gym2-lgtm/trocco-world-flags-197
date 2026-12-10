@@ -1,16 +1,28 @@
 /* ==========================================================================
    js/garage.js
-   トロッコアドベンチャー：ワールドフラッグ197
-   3Dトロッコ改造スタジオ ＆ 課題クリア解放カタログ
+   トロッコアドベンチャー：ワールドフラッグ197（v3）
+   - 塗装24種（単色14・グラデ6・キラキラ4）＋ 推し国旗車体ラッピング
+   - 後部フラッグポール（図鑑で発見した197カ国の国旗掲揚）
+   - 197カ国完全制覇特典：ブルーインパルス変形＆ジェット機サウンド
+   - 日本語4文字ゼッケン＆3種プレート
    ========================================================================== */
 
 (function (global) {
   "use strict";
 
   const STUDIO_CATALOG = {
+    vehicle: [
+      { id: "trocco", name: "アドベンチャー・トロッコ", desc: "レールを駆け抜ける標準トロッコ", req: null },
+      { id: "blue_impulse", name: "ブルーインパルス（6機編隊）", desc: "197カ国完全制覇の伝説機体！ジェット飛行＆スモーク軌跡", req: { type: "discovered", count: 197, label: "全197カ国制覇！" } }
+    ],
+    soundTheme: [
+      { id: "trocco", name: "トロッコ走行音", desc: "ガタン・ゴトンと鉄レールの響き", req: null },
+      { id: "jet", name: "ジェット機エンジン音", desc: "197カ国制覇特典！航空祭のジェット推進音", req: { type: "discovered", count: 197, label: "全197カ国制覇！" } }
+    ],
     tone: [
-      { id: "one", name: "ONE TONE（単色・全体）", desc: "車体全体を1つの塗装で統一", req: null },
-      { id: "two", name: "TWO TONE（ツートン）", desc: "車体の上下・ウイングを2色で塗り分け", req: { type: "discovered", count: 5, label: "図鑑 5カ国発見" } }
+      { id: "one", name: "ONE TONE（単色）", desc: "車体全体を1色で統一", req: null },
+      { id: "two", name: "TWO TONE（ツートン）", desc: "上部とウイングを2色で塗り分け", req: { type: "discovered", count: 5, label: "図鑑 5カ国発見" } },
+      { id: "flag_wrap", name: "マイ国旗ラッピング", desc: "発見した国の国旗デザインを車体全体に塗装！", req: { type: "discovered", count: 30, label: "図鑑 30カ国発見" } }
     ],
     finish: [
       { id: "matte", name: "マット", desc: "落ち着いたツヤ消し塗装", req: null },
@@ -18,7 +30,6 @@
       { id: "metallic", name: "メタリック", desc: "金属の輝きが際立つ高級塗装", req: { type: "souvenirs", count: 3, label: "おみやげ 3個獲得" } }
     ],
     colors: [
-      /* 単色カラー（14種） */
       { id: "red", group: "solid", name: "レッド", hex: "#c62828", req: null },
       { id: "slate", group: "solid", name: "スレート", hex: "#546e7a", req: null },
       { id: "ivory", group: "solid", name: "アイボリー", hex: "#ece7d8", req: null },
@@ -34,59 +45,17 @@
       { id: "navy", group: "solid", name: "ネイビー", hex: "#1e3a8a", req: { type: "discovered", count: 35, label: "図鑑 35カ国発見" } },
       { id: "black", group: "solid", name: "ブラック", hex: "#1e293b", req: { type: "endless", count: 10, label: "エンドレス 10問達成" } },
 
-      /* グラデーション塗装（6種：レア課題） */
-      {
-        id: "grad_sunset", group: "grad", name: "サンセット",
-        hex: "linear-gradient(135deg,#b91c1c,#ea580c,#facc15)",
-        req: { type: "discovered", count: 40, label: "図鑑 40カ国発見" }
-      },
-      {
-        id: "grad_ocean", group: "grad", name: "オーシャン",
-        hex: "linear-gradient(135deg,#38bdf8,#0284c7,#1e3a8a)",
-        req: { type: "souvenirs", count: 10, label: "おみやげ 10個獲得" }
-      },
-      {
-        id: "grad_forest", group: "grad", name: "フォレスト",
-        hex: "linear-gradient(135deg,#a3e635,#16a34a,#064e3b)",
-        req: { type: "exam", rankIdx: 2, label: "検定 3級合格" }
-      },
-      {
-        id: "grad_pastel", group: "grad", name: "パステル",
-        hex: "linear-gradient(135deg,#7dd3fc,#f9a8d4,#fde047)",
-        req: { type: "souvenirs", count: 15, label: "おみやげ 15個獲得" }
-      },
-      {
-        id: "grad_galaxy", group: "grad", name: "ギャラクシー",
-        hex: "linear-gradient(135deg,#311042,#7e22ce,#ec4899)",
-        req: { type: "discovered", count: 80, label: "図鑑 80カ国発見" }
-      },
-      {
-        id: "grad_magma", group: "grad", name: "マグマ",
-        hex: "linear-gradient(135deg,#18181b,#dc2626,#f59e0b)",
-        req: { type: "endless", count: 25, label: "エンドレス 25問達成" }
-      },
+      { id: "grad_sunset", group: "grad", name: "サンセット", hex: "linear-gradient(135deg,#b91c1c,#ea580c,#facc15)", req: { type: "discovered", count: 40, label: "図鑑 40カ国発見" } },
+      { id: "grad_ocean", group: "grad", name: "オーシャン", hex: "linear-gradient(135deg,#38bdf8,#0284c7,#1e3a8a)", req: { type: "souvenirs", count: 10, label: "おみやげ 10個獲得" } },
+      { id: "grad_forest", group: "grad", name: "フォレスト", hex: "linear-gradient(135deg,#a3e635,#16a34a,#064e3b)", req: { type: "exam", rankIdx: 2, label: "検定 3級合格" } },
+      { id: "grad_pastel", group: "grad", name: "パステル", hex: "linear-gradient(135deg,#7dd3fc,#f9a8d4,#fde047)", req: { type: "souvenirs", count: 15, label: "おみやげ 15個獲得" } },
+      { id: "grad_galaxy", group: "grad", name: "ギャラクシー", hex: "linear-gradient(135deg,#311042,#7e22ce,#ec4899)", req: { type: "discovered", count: 80, label: "図鑑 80カ国発見" } },
+      { id: "grad_magma", group: "grad", name: "マグマ", hex: "linear-gradient(135deg,#18181b,#dc2626,#f59e0b)", req: { type: "endless", count: 25, label: "エンドレス 25問達成" } },
 
-      /* キラキラ＆特殊レア塗装（4種：ウルトラレア課題） */
-      {
-        id: "glitter_gold", group: "sparkle", name: "星屑ゴールド",
-        hex: "radial-gradient(circle at 30% 30%,#fef08a,#d97706 65%,#92400e)",
-        req: { type: "exam", rankIdx: 4, label: "検定 1級合格" }
-      },
-      {
-        id: "glitter_ruby", group: "sparkle", name: "ラメ・ルビー",
-        hex: "radial-gradient(circle at 30% 30%,#fecdd3,#e11d48 60%,#881337)",
-        req: { type: "souvenirs", count: 30, label: "おみやげ 30個獲得" }
-      },
-      {
-        id: "aurora_holo", group: "sparkle", name: "オーロラホロ",
-        hex: "linear-gradient(135deg,#67e8f9,#c084fc,#f472b6,#fde047)",
-        req: { type: "discovered", count: 150, label: "図鑑 150カ国発見" }
-      },
-      {
-        id: "rainbow", group: "sparkle", name: "七色レインボー",
-        hex: "linear-gradient(135deg,#ef4444,#eab308,#22c55e,#3b82f6,#a855f7)",
-        req: { type: "exam", rankIdx: 9, label: "検定 五段合格" }
-      }
+      { id: "glitter_gold", group: "sparkle", name: "星屑ゴールド", hex: "radial-gradient(circle at 30% 30%,#fef08a,#d97706 65%,#92400e)", req: { type: "exam", rankIdx: 4, label: "検定 1級合格" } },
+      { id: "glitter_ruby", group: "sparkle", name: "ラメ・ルビー", hex: "radial-gradient(circle at 30% 30%,#fecdd3,#e11d48 60%,#881337)", req: { type: "souvenirs", count: 30, label: "おみやげ 30個獲得" } },
+      { id: "aurora_holo", group: "sparkle", name: "オーロラホロ", hex: "linear-gradient(135deg,#67e8f9,#c084fc,#f472b6,#fde047)", req: { type: "discovered", count: 150, label: "図鑑 150カ国発見" } },
+      { id: "rainbow", group: "sparkle", name: "七色レインボー", hex: "linear-gradient(135deg,#ef4444,#eab308,#22c55e,#3b82f6,#a855f7)", req: { type: "exam", rankIdx: 9, label: "検定 五段合格" } }
     ],
     wheel: [
       { id: "steel", name: "標準スチール車輪", desc: "鉱山トロッコの定番鉄車輪", req: null },
@@ -109,7 +78,8 @@
       { id: "drill_bumper", name: "回転鉱山ドリル", desc: "岩盤を砕く巨大ドリルが正面で回転！", req: { type: "exam", rankIdx: 7, label: "検定 三段合格" } }
     ],
     back: [
-      { id: "none", name: "標準リア", desc: "すっきりシンプルな標準後部", req: null },
+      { id: "flag_pole", name: "ウイニング・フラッグポール", desc: "後部ポールに発見した国の3D国旗が風になびく！", req: null },
+      { id: "none", name: "標準リア（旗なし）", desc: "すっきりシンプルな標準後部", req: null },
       { id: "wing", name: "レーシング・リアウイング", desc: "高速走行で映える大型スポイラー", req: { type: "discovered", count: 15, label: "図鑑 15カ国発見" } },
       { id: "muffler", name: "ツイン・ジェットマフラー", desc: "迫力の2本出しリアマフラー", req: { type: "souvenirs", count: 6, label: "おみやげ 6個獲得" } },
       { id: "carrier", name: "ルーフキャリア＆宝箱", desc: "荷台ラックに冒険ギアを搭載", req: { type: "discovered", count: 35, label: "図鑑 35カ国発見" } },
@@ -117,7 +87,7 @@
       { id: "full_aero", name: "フルカスタム（ウイング＋マフラー）", desc: "ウイングと2本出しマフラーの最強仕様", req: { type: "discovered", count: 70, label: "図鑑 70カ国発見" } },
       { id: "double_gt", name: "超大型2段GTウイング", desc: "2枚羽のレーシング巨大ウイング", req: { type: "endless", count: 35, label: "エンドレス 35問達成" } },
       { id: "gold_treasure", name: "金の延べ棒＆宝石山積み", desc: "後部に金塊と宝石がぎっしり！", req: { type: "souvenirs", count: 50, label: "おみやげ 50個獲得" } },
-      { id: "rocket_booster", name: "双発ロケットブースター", desc: "青いジェット炎を噴射する伝説エンジン", req: { type: "discovered", count: 197, label: "全197カ国制覇！" } }
+      { id: "rocket_booster", name: "双発ロケットブースター", desc: "青いジェット炎を噴射する伝説エンジン", req: { type: "discovered", count: 160, label: "図鑑 160カ国発見" } }
     ],
     plateStyle: [
       { id: "white", name: "ホワイト（黒枠）", req: null },
@@ -128,13 +98,16 @@
 
   function getDefaultGarageConfig() {
     return {
+      vehicle: "trocco",
+      soundTheme: "trocco",
       tone: "one",
       mainColor: "red",
       subColor: "ivory",
+      flagCode: "jp",
       finish: "matte",
       wheel: "steel",
       front: "single",
-      back: "none",
+      back: "flag_pole",
       number: "01",
       plateStyle: "white"
     };
@@ -177,7 +150,7 @@
   function countUnlockedSummary(member) {
     let total = 0;
     let unlocked = 0;
-    ["tone", "finish", "colors", "wheel", "front", "back", "plateStyle"].forEach(function (cat) {
+    Object.keys(STUDIO_CATALOG).forEach(function (cat) {
       (STUDIO_CATALOG[cat] || []).forEach(function (it) {
         total++;
         if (isItemUnlocked(member, it)) unlocked++;
@@ -188,7 +161,7 @@
 
   function getUnlockedItemIdsSet(member) {
     const set = new Set();
-    ["tone", "finish", "colors", "wheel", "front", "back", "plateStyle"].forEach(function (cat) {
+    Object.keys(STUDIO_CATALOG).forEach(function (cat) {
       (STUDIO_CATALOG[cat] || []).forEach(function (it) {
         if (isItemUnlocked(member, it)) set.add(cat + ":" + it.id);
       });
@@ -198,7 +171,7 @@
 
   function findNewUnlocks(beforeSet, member) {
     const newly = [];
-    ["tone", "finish", "colors", "wheel", "front", "back", "plateStyle"].forEach(function (cat) {
+    Object.keys(STUDIO_CATALOG).forEach(function (cat) {
       (STUDIO_CATALOG[cat] || []).forEach(function (it) {
         const key = cat + ":" + it.id;
         if (!beforeSet.has(key) && isItemUnlocked(member, it)) {
@@ -207,6 +180,17 @@
       });
     });
     return newly;
+  }
+
+  function getAvailableCountriesForFlag(member) {
+    if (!global.CountryData) return [];
+    const all = global.CountryData.getAll();
+    const baseAllowed = { jp: true, us: true, fr: true, gb: true };
+    const stamps = (member && member.stamps) || {};
+    return all.filter(function (c) {
+      const s = stamps[c.code];
+      return baseAllowed[c.code] || (s && (s.study || s.battle || s.reverse));
+    });
   }
 
   function esc(str) {
@@ -228,6 +212,25 @@
       return '<span class="studio-price-tag is-owned">解放済</span>';
     }
     return '<span class="studio-price-tag is-locked">' + esc(item.req.label) + "</span>";
+  }
+
+  function renderFlagPickerHtml(member, activeCode) {
+    const list = getAvailableCountriesForFlag(member);
+    return (
+      '<div class="studio-flag-picker-grid">' +
+      list
+        .map(function (c) {
+          return (
+            '<button type="button" class="studio-flag-pick-btn ' + (activeCode === c.code ? "is-active" : "") +
+            '" data-set-field="flagCode" data-set-val="' + esc(c.code) + '">' +
+            '<img src="' + esc(c.flagUrl) + '" alt="' + esc(c.name) + '" loading="lazy" />' +
+            "<span>" + esc(c.name) + "</span>" +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
   }
 
   function renderSwatchGroup(member, targetField, activeColorId, list) {
@@ -269,12 +272,13 @@
     );
   }
 
-  function renderPartListHtml(member, catKey, titleText, descText) {
+  function renderPartListHtml(member, catKey, titleText, descText, extraTopHtml) {
     const list = STUDIO_CATALOG[catKey] || [];
     const curVal = studioDraft[catKey];
     return (
       '<h3 class="studio-sec-title">' + esc(titleText) + "</h3>" +
       '<p class="studio-sec-desc">' + esc(descText) + "</p>" +
+      (extraTopHtml || "") +
       '<div class="studio-part-grid">' +
       list
         .map(function (item) {
@@ -300,6 +304,8 @@
   function isDraftAllUnlocked() {
     if (!studioMember || !studioDraft) return true;
     const checks = [
+      ["vehicle", studioDraft.vehicle || "trocco"],
+      ["soundTheme", studioDraft.soundTheme || "trocco"],
       ["tone", studioDraft.tone],
       ["finish", studioDraft.finish],
       ["colors", studioDraft.mainColor],
@@ -328,9 +334,7 @@
     const ok = isDraftAllUnlocked();
     if (statusEl) {
       statusEl.classList.toggle("is-short", !ok);
-      statusEl.textContent = ok
-        ? "装着OK（保存できます）"
-        : "未解放のパーツを試着中";
+      statusEl.textContent = ok ? "装着OK（保存できます）" : "未解放のパーツを試着中";
     }
     if (saveBtn) saveBtn.disabled = !ok;
     if (saveSub) saveSub.textContent = ok ? "この改造で決定" : "課題をクリアして解放";
@@ -341,44 +345,84 @@
     if (!panel || !studioDraft || !studioMember) return;
 
     if (studioTab === "body") {
-      const twoItem = STUDIO_CATALOG.tone.find(function (t) { return t.id === "two"; });
       const finishes = STUDIO_CATALOG.finish;
+      const tones = STUDIO_CATALOG.tone;
+      const vehicles = STUDIO_CATALOG.vehicle;
+      const sounds = STUDIO_CATALOG.soundTheme;
+
       panel.innerHTML =
-        '<h3 class="studio-sec-title">BASE TONE（塗装＆キラキラ）</h3>' +
-        '<p class="studio-sec-desc">未解放の色も試着できます。課題をクリアすると保存できるようになります！</p>' +
-        '<div class="studio-option-box ' + (studioDraft.tone === "one" ? "is-selected" : "") + '">' +
-        '<div class="studio-box-head">' +
-        '<span class="studio-box-title">メイン塗装（車体ベース）</span>' +
-        '<button type="button" class="studio-toggle-pill ' + (studioDraft.tone === "one" ? "is-active" : "") +
-        '" data-set-field="tone" data-set-val="one">単色にする</button>' +
-        "</div>" +
-        '<div class="studio-finish-row">' +
-        finishes.map(function (f) {
-          const unl = isItemUnlocked(studioMember, f);
-          const lbl = f.name + (unl ? "" : " (" + f.req.label + ")");
-          return '<button type="button" class="studio-toggle-pill ' + (studioDraft.finish === f.id ? "is-active" : "") +
-            '" data-set-field="finish" data-set-val="' + esc(f.id) + '">' + esc(lbl) + "</button>";
+        '<h3 class="studio-sec-title">MACHINE &amp; PAINT（機体＆塗装）</h3>' +
+        '<p class="studio-sec-desc">全197カ国制覇で「ブルーインパルス」＆「ジェット音」が解放されます！</p>' +
+
+        '<div class="studio-option-box is-ultra-box">' +
+        '<div class="studio-box-head"><span class="studio-box-title">マシン変形・サウンド</span></div>' +
+        '<div class="studio-part-grid">' +
+        vehicles.map(function (v) {
+          return (
+            '<button type="button" class="studio-part-btn ' + ((studioDraft.vehicle || "trocco") === v.id ? "is-active" : "") +
+            '" data-set-field="vehicle" data-set-val="' + esc(v.id) + '">' +
+            '<span class="studio-part-info"><span class="studio-part-name">' + esc(v.name) + '</span>' +
+            '<span class="studio-part-desc">' + esc(v.desc) + "</span></span>" +
+            renderReqBadge(studioMember, v) + "</button>"
+          );
         }).join("") +
         "</div>" +
-        renderColorSwatchesHtml(studioMember, "mainColor", studioDraft.mainColor) +
-        "</div>" +
-        '<div class="studio-option-box ' + (studioDraft.tone === "two" ? "is-selected" : "") + '">' +
-        '<div class="studio-box-head">' +
-        '<span class="studio-box-title">TWO TONE（上部・ウイング色）</span>' +
-        '<div style="display:flex;align-items:center;gap:6px;">' +
-        renderReqBadge(studioMember, twoItem) +
-        '<button type="button" class="studio-toggle-pill ' + (studioDraft.tone === "two" ? "is-active" : "") +
-        '" data-set-field="tone" data-set-val="two">ツートンにする</button>' +
+        '<div class="studio-finish-row">' +
+        sounds.map(function (s) {
+          const unl = isItemUnlocked(studioMember, s);
+          const lbl = s.name + (unl ? "" : " (197カ国制覇)");
+          return '<button type="button" class="studio-toggle-pill ' + ((studioDraft.soundTheme || "trocco") === s.id ? "is-active" : "") +
+            '" data-set-field="soundTheme" data-set-val="' + esc(s.id) + '">' + esc(lbl) + "</button>";
+        }).join("") +
         "</div>" +
         "</div>" +
-        renderColorSwatchesHtml(studioMember, "subColor", studioDraft.subColor) +
+
+        '<div class="studio-option-box is-selected">' +
+        '<div class="studio-box-head"><span class="studio-box-title">塗り分けスタイル</span></div>' +
+        '<div class="studio-finish-row">' +
+        tones.map(function (t) {
+          const unl = isItemUnlocked(studioMember, t);
+          const lbl = t.name + (unl ? "" : " (" + t.req.label + ")");
+          return '<button type="button" class="studio-toggle-pill ' + (studioDraft.tone === t.id ? "is-active" : "") +
+            '" data-set-field="tone" data-set-val="' + esc(t.id) + '">' + esc(lbl) + "</button>";
+        }).join("") +
+        "</div>" +
+        (studioDraft.tone === "flag_wrap"
+          ? '<div class="studio-color-cat-label">ラッピングする国旗を選ぶ（発見済みの国）</div>' +
+            renderFlagPickerHtml(studioMember, studioDraft.flagCode || "jp")
+          : '<div class="studio-finish-row">' +
+            finishes.map(function (f) {
+              const unl = isItemUnlocked(studioMember, f);
+              const lbl = f.name + (unl ? "" : " (" + f.req.label + ")");
+              return '<button type="button" class="studio-toggle-pill ' + (studioDraft.finish === f.id ? "is-active" : "") +
+                '" data-set-field="finish" data-set-val="' + esc(f.id) + '">' + esc(lbl) + "</button>";
+            }).join("") +
+            "</div>" +
+            renderColorSwatchesHtml(studioMember, "mainColor", studioDraft.mainColor) +
+            (studioDraft.tone === "two"
+              ? '<div class="studio-color-cat-label">ツートン上部・ウイング色</div>' +
+                renderColorSwatchesHtml(studioMember, "subColor", studioDraft.subColor)
+              : "")) +
         "</div>";
     } else if (studioTab === "front") {
       panel.innerHTML = renderPartListHtml(studioMember, "front", "FRONT（正面パーツ・全8種）", "ドリル・プロペラ・4連レーザーなどトロッコの顔を大改造！");
     } else if (studioTab === "side") {
       panel.innerHTML = renderPartListHtml(studioMember, "wheel", "SIDE + WHEEL（車輪カスタム・全8種）", "マグマ発光・クリスタル氷結・超巨大タイヤなど8種類！");
     } else if (studioTab === "back") {
-      panel.innerHTML = renderPartListHtml(studioMember, "back", "BACK（後部パーツ・全9種）", "ロケットブースターや宝石山積みなど走行中にずっと見えるリア改造！");
+      const flagBox =
+        studioDraft.back === "flag_pole"
+          ? '<div class="studio-option-box is-selected">' +
+            '<div class="studio-box-head"><span class="studio-box-title">後部ポールに掲げる国旗</span></div>' +
+            renderFlagPickerHtml(studioMember, studioDraft.flagCode || "jp") +
+            "</div>"
+          : "";
+      panel.innerHTML = renderPartListHtml(
+        studioMember,
+        "back",
+        "BACK（後部・国旗ポール＆エアロ）",
+        "後部に発見した国の3D国旗を掲げて走ろう！ロケットや宝石も選べます。",
+        flagBox
+      );
     } else {
       const presets = ["01", "777", "日本一", "GO!", "王者", ""];
       const plateStyles = STUDIO_CATALOG.plateStyle;
@@ -427,10 +471,20 @@
       if (field === "subColor") {
         studioDraft.tone = "two";
         studioDraft.subColor = val;
+      } else if (field === "vehicle") {
+        studioDraft.vehicle = val;
+        if (val === "blue_impulse") {
+          studioDraft.soundTheme = "jet";
+          if (global.TroccoScene3D) global.TroccoScene3D.setStudioAngle("body", false);
+        }
       } else {
         studioDraft[field] = val;
       }
+
       if (global.TroccoScene3D) global.TroccoScene3D.applyCustomization(studioDraft);
+      if (global.TroccoAudio && typeof global.TroccoAudio.setSoundTheme === "function") {
+        global.TroccoAudio.setSoundTheme(studioDraft.soundTheme || "trocco");
+      }
       renderStudioPanel();
       updateFooter();
 
