@@ -1,99 +1,65 @@
 /* ==========================================================================
    js/scene3d.js
-   トロッコアドベンチャー：ワールドフラッグ197
-   Three.js リアル3D空間エンジン（WebGL無効時の2D安全フォールバック対応）
-   - PBRマテリアル（岩壁・石畳・木製枕木・錆びた鉄レール・布の織り目）
-   - 画質3段階切替（high / medium / low）
-   - 2問ごとの5エリア変化（鉱山洞窟→渓谷→古代遺跡→火山地帯→星空の空中レール）
-   - 風になびく3D国旗アニメーション＆専用スポットライト
-   - ポイント切替火花パーティクル・カメラロール・仮設迂回レール・落下無重力演出
-   - WebGL利用不可環境でもボタンやゲーム進行を止めないフォールバック処理
+   トロッコアドベンチャー：ワールドフラッグ197（v2）
+   - 単色14種・グラデーション6種・キラキラ＆特殊4種の塗装エンジン
+   - 正面8種・車輪8種・後部9種の3Dパーツ＆回転・ジェット炎アニメーション
+   - 日本語4文字対応ゼッケン＆3種プレート
+   - 走行中の全身カメラ ＆ コンボ・エリア切替時の前方回り込みダイナミックカメラ
+   - 3Dトロッコ改造スタジオ（白ショールーム360度プレビュー）
    ========================================================================== */
 
 (function (global) {
   "use strict";
 
   const AREA_CONFIGS = {
-    1: {
-      id: 1,
-      name: "鉱山洞窟",
-      skyColor: 0x101622,
-      fogColor: 0x141b29,
-      fogDensity: 0.024,
-      ambientColor: 0x4b5c78,
-      ambientIntensity: 0.85,
-      dirColor: 0xffc478,
-      dirIntensity: 1.15,
-      accentColor: 0xff9800,
-      groundColor: 0x2c2520,
-      hasRoof: true,
-      hasLava: false,
-      hasStars: false
-    },
-    2: {
-      id: 2,
-      name: "渓谷",
-      skyColor: 0x4fa3e3,
-      fogColor: 0x9fd0f5,
-      fogDensity: 0.013,
-      ambientColor: 0x9ec5e8,
-      ambientIntensity: 1.05,
-      dirColor: 0xfff3d6,
-      dirIntensity: 1.55,
-      accentColor: 0xffb74d,
-      groundColor: 0x8d4e32,
-      hasRoof: false,
-      hasLava: false,
-      hasStars: false
-    },
-    3: {
-      id: 3,
-      name: "古代遺跡",
-      skyColor: 0x1e3836,
-      fogColor: 0x2b4f4b,
-      fogDensity: 0.018,
-      ambientColor: 0x6ea399,
-      ambientIntensity: 0.95,
-      dirColor: 0xdff7e8,
-      dirIntensity: 1.3,
-      accentColor: 0x4dd0e1,
-      groundColor: 0x49544d,
-      hasRoof: false,
-      hasLava: false,
-      hasStars: false
-    },
-    4: {
-      id: 4,
-      name: "火山地帯",
-      skyColor: 0x260b07,
-      fogColor: 0x3b120b,
-      fogDensity: 0.021,
-      ambientColor: 0x8c3a2b,
-      ambientIntensity: 0.95,
-      dirColor: 0xff7043,
-      dirIntensity: 1.4,
-      accentColor: 0xff3d00,
-      groundColor: 0x1f1918,
-      hasRoof: false,
-      hasLava: true,
-      hasStars: false
-    },
-    5: {
-      id: 5,
-      name: "星空の空中レール",
-      skyColor: 0x050a1c,
-      fogColor: 0x0a1538,
-      fogDensity: 0.012,
-      ambientColor: 0x5c7cfa,
-      ambientIntensity: 1.0,
-      dirColor: 0xc5d8ff,
-      dirIntensity: 1.35,
-      accentColor: 0x38bdf8,
-      groundColor: 0x0d1b3e,
-      hasRoof: false,
-      hasLava: false,
-      hasStars: true
-    }
+    1: { id: 1, name: "鉱山洞窟", skyColor: 0x101622, fogColor: 0x141b29, fogDensity: 0.02, ambientColor: 0x647896, ambientIntensity: 0.95, dirColor: 0xffc478, dirIntensity: 1.25, accentColor: 0xff9800, groundColor: 0x2c2520, hasRoof: true, hasLava: false, hasStars: false },
+    2: { id: 2, name: "渓谷", skyColor: 0x4fa3e3, fogColor: 0x9fd0f5, fogDensity: 0.011, ambientColor: 0xaad0f0, ambientIntensity: 1.05, dirColor: 0xfff3d6, dirIntensity: 1.4, accentColor: 0xffb74d, groundColor: 0x8d4e32, hasRoof: false, hasLava: false, hasStars: false },
+    3: { id: 3, name: "古代遺跡", skyColor: 0x1e3836, fogColor: 0x2b4f4b, fogDensity: 0.016, ambientColor: 0x76ad9f, ambientIntensity: 1.0, dirColor: 0xdff7e8, dirIntensity: 1.25, accentColor: 0x4dd0e1, groundColor: 0x49544d, hasRoof: false, hasLava: false, hasStars: false },
+    4: { id: 4, name: "火山地帯", skyColor: 0x260b07, fogColor: 0x3b120b, fogDensity: 0.019, ambientColor: 0x944132, ambientIntensity: 1.0, dirColor: 0xff7043, dirIntensity: 1.35, accentColor: 0xff3d00, groundColor: 0x1f1918, hasRoof: false, hasLava: true, hasStars: false },
+    5: { id: 5, name: "星空の空中レール", skyColor: 0x050a1c, fogColor: 0x0a1538, fogDensity: 0.011, ambientColor: 0x6785ff, ambientIntensity: 1.05, dirColor: 0xc5d8ff, dirIntensity: 1.3, accentColor: 0x38bdf8, groundColor: 0x0d1b3e, hasRoof: false, hasLava: false, hasStars: true }
+  };
+
+  const COLOR_DEFS = {
+    red: { type: "solid", hex: 0xc62828 },
+    slate: { type: "solid", hex: 0x546e7a },
+    ivory: { type: "solid", hex: 0xece7d8 },
+    blue: { type: "solid", hex: 0x1565c0 },
+    emerald: { type: "solid", hex: 0x047857 },
+    yellow: { type: "solid", hex: 0xeab308 },
+    orange: { type: "solid", hex: 0xea580c },
+    sky: { type: "solid", hex: 0x0284c7 },
+    pink: { type: "solid", hex: 0xec4899 },
+    mint: { type: "solid", hex: 0x10b981 },
+    lime: { type: "solid", hex: 0x84cc16 },
+    purple: { type: "solid", hex: 0x6d28d9 },
+    navy: { type: "solid", hex: 0x1e3a8a },
+    black: { type: "solid", hex: 0x1e293b },
+
+    grad_sunset: { type: "grad", stops: ["#b91c1c", "#ea580c", "#facc15"] },
+    grad_ocean: { type: "grad", stops: ["#38bdf8", "#0284c7", "#1e3a8a"] },
+    grad_forest: { type: "grad", stops: ["#a3e635", "#16a34a", "#064e3b"] },
+    grad_pastel: { type: "grad", stops: ["#7dd3fc", "#f9a8d4", "#fde047"] },
+    grad_galaxy: { type: "grad", stops: ["#311042", "#7e22ce", "#ec4899"] },
+    grad_magma: { type: "grad", stops: ["#18181b", "#dc2626", "#f59e0b"] },
+
+    glitter_gold: { type: "glitter", base: "#d97706", speck: "#fef9c3" },
+    glitter_ruby: { type: "glitter", base: "#be123c", speck: "#ffe4e6" },
+    aurora_holo: { type: "aurora" },
+    rainbow: { type: "rainbow" }
+  };
+
+  const FINISH_PRESETS = {
+    matte: { roughness: 0.84, metalness: 0.08 },
+    gloss: { roughness: 0.22, metalness: 0.16 },
+    metallic: { roughness: 0.26, metalness: 0.82 }
+  };
+
+  const STUDIO_PRESETS = {
+    body: { yaw: 0.72, pitch: 0.28, zoom: 1.05 },
+    front: { yaw: 0.16, pitch: 0.18, zoom: 0.96 },
+    side: { yaw: Math.PI * 0.5, pitch: 0.14, zoom: 1.04 },
+    back: { yaw: Math.PI - 0.22, pitch: 0.24, zoom: 1.0 },
+    other: { yaw: Math.PI * 0.44, pitch: 0.18, zoom: 0.98 }
   };
 
   let canvas = null;
@@ -106,66 +72,77 @@
   let lastTimestamp = 0;
   let elapsedTotal = 0;
 
-  /* 設定・状態 */
-  let currentQuality = "medium"; /* "high" | "medium" | "low" */
+  let currentMode = "play"; /* "play" | "studio" */
+  let currentQuality = "medium";
   let currentArea = 1;
-  let selectedSide = "left"; /* "left" | "right" */
-  let runningState = "idle"; /* "idle" | "running" | "detour" | "falling" | "clear" */
+  let selectedSide = "center";
+  let runningState = "idle";
 
-  /* カメラ・トロッコモーション補間変数 */
-  let currentX = -1.35;
-  let targetX = -1.35;
+  let currentX = 0;
+  let targetX = 0;
   let currentRoll = 0;
   let fallTimer = 0;
-  let detourTimer = 0;
-  let shakeIntensity = 0;
 
-  /* ライティング参照 */
+  /* 走行カメラ：全身基本アングル ＋ 前方回り込み演出タイマー */
+  let frontShowcaseTimer = 0;
+  let frontShowcaseDuration = 2.5;
+
+  /* スタジオカメラ状態 */
+  let studioYaw = STUDIO_PRESETS.body.yaw;
+  let studioPitch = STUDIO_PRESETS.body.pitch;
+  let studioZoom = STUDIO_PRESETS.body.zoom;
+  let targetStudioYaw = STUDIO_PRESETS.body.yaw;
+  let targetStudioPitch = STUDIO_PRESETS.body.pitch;
+  let targetStudioZoom = STUDIO_PRESETS.body.zoom;
+
+  let activeCustom = {
+    tone: "one",
+    mainColor: "red",
+    subColor: "ivory",
+    finish: "matte",
+    wheel: "steel",
+    front: "single",
+    back: "none",
+    number: "01",
+    plateStyle: "white"
+  };
+
   let ambientLight = null;
   let dirLight = null;
+  let studioFillLight = null;
   let headlampLight = null;
-  let leftSpotLight = null;
-  let rightSpotLight = null;
   let areaAccentLight = null;
 
-  /* 3Dオブジェクトグループ */
-  let trackGroup = null;
-  let envGroup = null;
-  let gateGroup = null;
-  let cartGroup = null;
+  let playWorldGroup = null;
+  let studioFloorGroup = null;
   let starField = null;
   let lavaPlane = null;
   let sparkSystem = null;
 
-  /* 循環スクロール用配列 */
+  let cartRoot = null;
+  let cartMainMat = null;
+  let cartSubMat = null;
+  let wheelGroup = null;
+  let wheelNodes = [];
+  let frontGroup = null;
+  let frontSpinNodes = [];
+  let backGroup = null;
+  let backSpinNodes = [];
+  let rocketFlames = [];
+  let plateMeshLeft = null;
+  let plateMeshRight = null;
+  let plateTexture = null;
+
   const trackSegments = [];
   const envPillars = [];
   const TRACK_SEGMENT_LEN = 4.0;
   const TRACK_SEGMENT_COUNT = 22;
-
-  /* 左右看板＆3D国旗メッシュ */
-  let leftSignMesh = null;
-  let rightSignMesh = null;
-  let leftSignCanvas = null;
-  let rightSignCanvas = null;
-  let leftSignTex = null;
-  let rightSignTex = null;
-
-  let leftFlagMesh = null;
-  let rightFlagMesh = null;
-  let leftFlagBasePos = null;
-  let rightFlagBasePos = null;
-  const textureLoader = typeof THREE !== "undefined" ? new THREE.TextureLoader() : null;
-  if (textureLoader) {
-    textureLoader.setCrossOrigin("anonymous");
-  }
-
-  /* PBRプロシージャルテクスチャキャッシュ */
+  const SPARK_MAX = 80;
+  let sparkVelocities = [];
+  let sparkAges = [];
   const pbrCache = {};
+  const paintTexCache = {};
 
-  /* ----------------------------------------------------------------------
-     WebGL利用不可時の2D背景フォールバック
-     ---------------------------------------------------------------------- */
   function toCssHex(num) {
     return "#" + Number(num || 0).toString(16).padStart(6, "0");
   }
@@ -173,11 +150,8 @@
   function applyFallbackBackground(areaId) {
     if (!canvas) return;
     const cfg = AREA_CONFIGS[areaId] || AREA_CONFIGS[1];
-    const topCol = toCssHex(cfg.skyColor);
-    const midCol = toCssHex(cfg.fogColor);
-    const bottomCol = toCssHex(cfg.groundColor);
     canvas.style.background =
-      "linear-gradient(180deg, " + topCol + " 0%, " + midCol + " 55%, " + bottomCol + " 100%)";
+      "linear-gradient(180deg, " + toCssHex(cfg.skyColor) + " 0%, " + toCssHex(cfg.fogColor) + " 55%, " + toCssHex(cfg.groundColor) + " 100%)";
   }
 
   function enterFallbackMode(reason, err) {
@@ -185,11 +159,7 @@
       global.cancelAnimationFrame(animFrameId);
       animFrameId = null;
     }
-    if (err) {
-      console.warn("[TroccoScene3D] " + reason, err);
-    } else {
-      console.warn("[TroccoScene3D] " + reason);
-    }
+    if (err) console.warn("[TroccoScene3D] " + reason, err);
     renderer = null;
     scene = null;
     camera = null;
@@ -198,9 +168,6 @@
     applyFallbackBackground(currentArea);
   }
 
-  /* ----------------------------------------------------------------------
-     プロシージャル PBR テクスチャ＆法線マップ生成（オフラインでもリアル質感）
-     ---------------------------------------------------------------------- */
   function createNoiseCanvas(size, baseRgb, variation, patternType) {
     const c = document.createElement("canvas");
     c.width = size;
@@ -213,22 +180,14 @@
       for (let x = 0; x < size; x++) {
         const idx = (y * size + x) * 4;
         let grain = (Math.sin(x * 0.23) * Math.cos(y * 0.19) + (Math.random() - 0.5) * 1.4) * variation;
-
         if (patternType === "wood") {
-          const ring = Math.sin(y * 0.45 + Math.sin(x * 0.06) * 3.0) * variation * 1.2;
-          grain = ring + (Math.random() - 0.5) * (variation * 0.5);
+          grain = Math.sin(y * 0.45 + Math.sin(x * 0.06) * 3.0) * variation * 1.2 + (Math.random() - 0.5) * (variation * 0.5);
         } else if (patternType === "stone") {
           const bx = Math.floor(x / (size / 4));
           const by = Math.floor(y / (size / 4));
-          const edgeX = x % (size / 4) < 3;
-          const edgeY = y % (size / 4) < 3;
-          const blockTint = (bx + by) % 2 === 0 ? 10 : -10;
-          grain += blockTint - (edgeX || edgeY ? 35 : 0);
-        } else if (patternType === "cloth") {
-          const weave = ((x % 4 === 0 ? 1 : 0) + (y % 4 === 0 ? 1 : 0)) * 6;
-          grain = weave + (Math.random() - 0.5) * 6;
+          const edge = x % (size / 4) < 3 || y % (size / 4) < 3;
+          grain += ((bx + by) % 2 === 0 ? 10 : -10) - (edge ? 35 : 0);
         }
-
         data[idx] = Math.max(0, Math.min(255, baseRgb[0] + grain));
         data[idx + 1] = Math.max(0, Math.min(255, baseRgb[1] + grain));
         data[idx + 2] = Math.max(0, Math.min(255, baseRgb[2] + grain));
@@ -239,95 +198,152 @@
     return c;
   }
 
-  function createNormalCanvasFromHeight(heightCanvas, strength) {
-    const w = heightCanvas.width;
-    const h = heightCanvas.height;
-    const srcCtx = heightCanvas.getContext("2d");
-    const srcData = srcCtx.getImageData(0, 0, w, h).data;
-
-    const outCanvas = document.createElement("canvas");
-    outCanvas.width = w;
-    outCanvas.height = h;
-    const outCtx = outCanvas.getContext("2d");
-    const outImg = outCtx.createImageData(w, h);
-    const out = outImg.data;
-
-    function sampleHeight(x, y) {
-      const wx = (x + w) % w;
-      const wy = (y + h) % h;
-      return srcData[(wy * w + wx) * 4] / 255;
-    }
-
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const dx = (sampleHeight(x + 1, y) - sampleHeight(x - 1, y)) * strength;
-        const dy = (sampleHeight(x, y + 1) - sampleHeight(x, y - 1)) * strength;
-        const invLen = 1.0 / Math.sqrt(dx * dx + dy * dy + 1.0);
-        const nx = -dx * invLen;
-        const ny = -dy * invLen;
-        const nz = invLen;
-
-        const idx = (y * w + x) * 4;
-        out[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-        out[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-        out[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-        out[idx + 3] = 255;
-      }
-    }
-    outCtx.putImageData(outImg, 0, 0);
-    return outCanvas;
-  }
-
   function getPbrTextures(key, baseRgb, variation, patternType, repeatX, repeatY) {
     if (pbrCache[key]) return pbrCache[key];
-
-    const size = 128;
-    const albedoCanvas = createNoiseCanvas(size, baseRgb, variation, patternType);
-    const normalCanvas = createNormalCanvasFromHeight(albedoCanvas, 2.4);
-
+    const albedoCanvas = createNoiseCanvas(128, baseRgb, variation, patternType);
     const map = new THREE.CanvasTexture(albedoCanvas);
-    const normalMap = new THREE.CanvasTexture(normalCanvas);
-
-    [map, normalMap].forEach(function (tex) {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repeatX || 1, repeatY || 1);
-    });
-
-    pbrCache[key] = { map: map, normalMap: normalMap };
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(repeatX || 1, repeatY || 1);
+    pbrCache[key] = { map: map };
     return pbrCache[key];
   }
 
-  /* ----------------------------------------------------------------------
-     初期化・レンダラー構築（WebGL無効時は安全に2D背景へフォールバック）
-     ---------------------------------------------------------------------- */
+  function getPaintTexture(colorId) {
+    if (paintTexCache[colorId]) return paintTexCache[colorId];
+    const def = COLOR_DEFS[colorId];
+    if (!def || def.type === "solid" || def.type === "rainbow") return null;
+
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+
+    if (def.type === "grad") {
+      const grad = ctx.createLinearGradient(0, 0, 256, 256);
+      const stops = def.stops || ["#ffffff", "#000000"];
+      stops.forEach(function (col, idx) {
+        grad.addColorStop(idx / Math.max(1, stops.length - 1), col);
+      });
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+    } else if (def.type === "glitter") {
+      ctx.fillStyle = def.base || "#d97706";
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 360; i++) {
+        const gx = Math.random() * 256;
+        const gy = Math.random() * 256;
+        const r = 1 + Math.random() * 2.4;
+        ctx.fillStyle = i % 3 === 0 ? "#ffffff" : (def.speck || "#fef08a");
+        ctx.globalAlpha = 0.45 + Math.random() * 0.55;
+        ctx.beginPath();
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (def.type === "aurora") {
+      const grad = ctx.createLinearGradient(0, 0, 256, 256);
+      grad.addColorStop(0, "#67e8f9");
+      grad.addColorStop(0.35, "#c084fc");
+      grad.addColorStop(0.7, "#f472b6");
+      grad.addColorStop(1, "#fde047");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 240; i++) {
+        ctx.fillStyle = "#ffffff";
+        ctx.globalAlpha = 0.35 + Math.random() * 0.65;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2.5, 2.5);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    paintTexCache[colorId] = tex;
+    return tex;
+  }
+
+  function createShadowDiscTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 120);
+    grad.addColorStop(0, "rgba(15, 23, 42, 0.36)");
+    grad.addColorStop(0.6, "rgba(15, 23, 42, 0.14)");
+    grad.addColorStop(1, "rgba(15, 23, 42, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  }
+
+  function createNumberPlateTexture(labelStr, plateStyle) {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 144;
+    const ctx = c.getContext("2d");
+
+    const style = plateStyle || "white";
+    if (style === "black") {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(0, 0, 320, 144);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 304, 128);
+      ctx.fillStyle = "#fde047";
+    } else if (style === "gold") {
+      const g = ctx.createLinearGradient(0, 0, 320, 144);
+      g.addColorStop(0, "#fef08a");
+      g.addColorStop(0.5, "#eab308");
+      g.addColorStop(1, "#b45309");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 320, 144);
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 304, 128);
+      ctx.fillStyle = "#1f2937";
+    } else {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 320, 144);
+      ctx.strokeStyle = "#111827";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 304, 128);
+      ctx.fillStyle = "#111827";
+    }
+
+    const txt = String(labelStr || "");
+    let fontSize = 78;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = 'bold ' + fontSize + 'px "Meiryo", "メイリオ", sans-serif';
+    while (ctx.measureText(txt).width > 276 && fontSize > 32) {
+      fontSize -= 4;
+      ctx.font = 'bold ' + fontSize + 'px "Meiryo", "メイリオ", sans-serif';
+    }
+    ctx.fillText(txt, 160, 75);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
   function init(canvasEl) {
     if (initialized) return;
     canvas = canvasEl || document.getElementById("trocco-canvas");
     if (!canvas) return;
 
     if (typeof THREE === "undefined") {
-      enterFallbackMode("Three.jsが読み込まれていないため、2D背景モードで起動します。");
+      enterFallbackMode("Three.js未読み込みのため2D背景モードへ");
       return;
     }
 
     try {
-      renderer = new THREE.WebGLRenderer({
-        canvas: canvas,
-        antialias: true,
-        powerPreference: "high-performance"
-      });
-    } catch (primaryErr) {
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: "high-performance" });
+    } catch (e) {
       try {
-        renderer = new THREE.WebGLRenderer({
-          canvas: canvas,
-          antialias: false
-        });
-      } catch (fallbackErr) {
-        enterFallbackMode(
-          "WebGLコンテキストを作成できないため、2D背景モードで続行します。",
-          fallbackErr
-        );
+        renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+      } catch (e2) {
+        enterFallbackMode("WebGL無効のため2D背景モードへ", e2);
         return;
       }
     }
@@ -335,34 +351,26 @@
     try {
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.toneMappingExposure = 1.05;
 
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(AREA_CONFIGS[1].skyColor);
-      scene.fog = new THREE.FogExp2(AREA_CONFIGS[1].fogColor, AREA_CONFIGS[1].fogDensity);
-
-      camera = new THREE.PerspectiveCamera(58, global.innerWidth / global.innerHeight, 0.1, 180);
-      camera.position.set(currentX, 2.35, 6.2);
-      camera.lookAt(0, 1.8, -14);
+      camera = new THREE.PerspectiveCamera(50, global.innerWidth / global.innerHeight, 0.1, 180);
 
       setupLights();
-      buildTrackSystem();
-      buildEnvironmentProps();
-      buildGateAndFlags();
-      buildTroccoCart();
+      buildPlayWorld();
+      buildStudioFloor();
+      buildDetailedTrocco();
       buildSparkParticles();
 
       setQuality(currentQuality);
+      setMode("play");
       setArea(1);
+      applyCustomization(activeCustom);
 
-      canvas.addEventListener(
-        "webglcontextlost",
-        function (ev) {
-          ev.preventDefault();
-          enterFallbackMode("WebGLコンテキストが切断されたため、2D背景モードへ切り替えました。");
-        },
-        false
-      );
+      canvas.addEventListener("webglcontextlost", function (ev) {
+        ev.preventDefault();
+        enterFallbackMode("WebGLコンテキストロスト");
+      }, false);
 
       global.addEventListener("resize", handleResize);
       webglAvailable = true;
@@ -370,174 +378,106 @@
       lastTimestamp = performance.now();
       animFrameId = global.requestAnimationFrame(animate);
     } catch (setupErr) {
-      enterFallbackMode(
-        "3Dシーンの初期化に失敗したため、2D背景モードで続行します。",
-        setupErr
-      );
+      enterFallbackMode("3D初期化失敗", setupErr);
     }
   }
 
   function setupLights() {
-    ambientLight = new THREE.AmbientLight(0x607080, 0.9);
+    ambientLight = new THREE.AmbientLight(0xffffff, 0.58);
     scene.add(ambientLight);
 
-    dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
-    dirLight.position.set(12, 24, 14);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 1024;
-    dirLight.shadow.mapSize.height = 1024;
-    dirLight.shadow.camera.near = 1;
-    dirLight.shadow.camera.far = 70;
-    const d = 18;
-    dirLight.shadow.camera.left = -d;
-    dirLight.shadow.camera.right = d;
-    dirLight.shadow.camera.top = d;
-    dirLight.shadow.camera.bottom = -d;
+    dirLight = new THREE.DirectionalLight(0xfff6e5, 0.92);
+    dirLight.position.set(10, 18, 12);
     scene.add(dirLight);
 
-    /* トロッコ前照灯 */
+    studioFillLight = new THREE.DirectionalLight(0xdbeafe, 0.4);
+    studioFillLight.position.set(-10, 8, -10);
+    studioFillLight.visible = false;
+    scene.add(studioFillLight);
+
     headlampLight = new THREE.SpotLight(0xfff4cc, 2.2, 46, Math.PI * 0.28, 0.45, 1.0);
-    headlampLight.position.set(0, 2.4, 4.2);
-    headlampLight.target.position.set(0, 1.5, -18);
+    headlampLight.position.set(0, 1.8, 3.0);
+    headlampLight.target.position.set(0, 0.8, -18);
     scene.add(headlampLight);
     scene.add(headlampLight.target);
 
-    /* 左右分岐看板・3D国旗専用のスポットライト（視認性確保） */
-    leftSpotLight = new THREE.SpotLight(0xffffff, 2.1, 36, Math.PI * 0.22, 0.4, 0.8);
-    leftSpotLight.position.set(-3.2, 6.8, -4.5);
-    leftSpotLight.target.position.set(-2.5, 3.2, -13.5);
-    scene.add(leftSpotLight);
-    scene.add(leftSpotLight.target);
-
-    rightSpotLight = new THREE.SpotLight(0xffffff, 2.1, 36, Math.PI * 0.22, 0.4, 0.8);
-    rightSpotLight.position.set(3.2, 6.8, -4.5);
-    rightSpotLight.target.position.set(2.5, 3.2, -13.5);
-    scene.add(rightSpotLight);
-    scene.add(rightSpotLight.target);
-
-    /* エリア演出用アクセントライト */
     areaAccentLight = new THREE.PointLight(0xff9800, 1.5, 38);
     areaAccentLight.position.set(0, 3.5, -10);
     scene.add(areaAccentLight);
   }
 
-  /* ----------------------------------------------------------------------
-     複線レール＆木製枕木の構築（左右ルート分岐構造）
-     ---------------------------------------------------------------------- */
-  function buildTrackSystem() {
-    trackGroup = new THREE.Group();
-    scene.add(trackGroup);
+  function buildPlayWorld() {
+    playWorldGroup = new THREE.Group();
+    scene.add(playWorldGroup);
 
     const woodTex = getPbrTextures("wood_tie", [92, 62, 38], 24, "wood", 2, 1);
     const ironTex = getPbrTextures("rust_iron", [118, 112, 108], 18, "noise", 1, 4);
     const bedTex = getPbrTextures("stone_bed", [68, 70, 76], 22, "stone", 4, 2);
 
-    const tieMat = new THREE.MeshStandardMaterial({
-      map: woodTex.map,
-      normalMap: woodTex.normalMap,
-      roughness: 0.86,
-      metalness: 0.05
-    });
-
-    const railMat = new THREE.MeshStandardMaterial({
-      map: ironTex.map,
-      normalMap: ironTex.normalMap,
-      roughness: 0.42,
-      metalness: 0.82
-    });
-
-    const bedMat = new THREE.MeshStandardMaterial({
-      map: bedTex.map,
-      normalMap: bedTex.normalMap,
-      roughness: 0.92,
-      metalness: 0.04
-    });
+    const tieMat = new THREE.MeshStandardMaterial({ map: woodTex.map, roughness: 0.86, metalness: 0.05 });
+    const railMat = new THREE.MeshStandardMaterial({ map: ironTex.map, roughness: 0.42, metalness: 0.82 });
+    const bedMat = new THREE.MeshStandardMaterial({ map: bedTex.map, roughness: 0.92, metalness: 0.04 });
 
     const railOffsets = [-2.05, -0.65, 0.65, 2.05];
-
     for (let i = 0; i < TRACK_SEGMENT_COUNT; i++) {
       const seg = new THREE.Group();
-      seg.position.z = 8 - i * TRACK_SEGMENT_LEN;
+      seg.position.z = 12 - i * TRACK_SEGMENT_LEN;
 
-      /* 道床（バラスト・石畳） */
       const bedMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.35, TRACK_SEGMENT_LEN), bedMat);
       bedMesh.position.y = -0.22;
-      bedMesh.receiveShadow = true;
       seg.add(bedMesh);
 
-      /* 木製枕木（1セグメントあたり4本） */
       for (let t = 0; t < 4; t++) {
         const tie = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 0.32), tieMat);
         tie.position.set(0, 0.02, -TRACK_SEGMENT_LEN * 0.5 + (t + 0.5) * (TRACK_SEGMENT_LEN / 4));
-        tie.receiveShadow = true;
         seg.add(tie);
       }
 
-      /* 左右2ルートの錆びた鉄レール（計4本） */
       railOffsets.forEach(function (rx) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, TRACK_SEGMENT_LEN), railMat);
         rail.position.set(rx, 0.16, 0);
-        rail.castShadow = true;
         seg.add(rail);
       });
 
-      trackGroup.add(seg);
+      playWorldGroup.add(seg);
       trackSegments.push(seg);
     }
-  }
-
-  /* ----------------------------------------------------------------------
-     周囲の岩壁・柱・溶岩・星空の環境構築
-     ---------------------------------------------------------------------- */
-  function buildEnvironmentProps() {
-    envGroup = new THREE.Group();
-    scene.add(envGroup);
 
     const rockTex = getPbrTextures("rock_wall", [82, 74, 68], 34, "stone", 2, 3);
-    const rockMat = new THREE.MeshStandardMaterial({
-      map: rockTex.map,
-      normalMap: rockTex.normalMap,
-      roughness: 0.9,
-      metalness: 0.06
-    });
+    const rockMat = new THREE.MeshStandardMaterial({ map: rockTex.map, roughness: 0.9, metalness: 0.06 });
 
-    for (let i = 0; i < 18; i++) {
+    for (let j = 0; j < 18; j++) {
       const pair = new THREE.Group();
-      pair.position.z = 6 - i * 5.0;
+      pair.position.z = 10 - j * 5.0;
 
       const leftWall = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4, 1), rockMat);
-      leftWall.position.set(-6.6, 2.2, 0);
+      leftWall.position.set(-6.8, 2.2, 0);
       leftWall.scale.set(1.1, 2.4, 1.5);
-      leftWall.rotation.set(i * 0.3, i * 0.7, 0.15);
+      leftWall.rotation.set(j * 0.3, j * 0.7, 0.15);
       pair.add(leftWall);
 
       const rightWall = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4, 1), rockMat);
-      rightWall.position.set(6.6, 2.2, 0);
+      rightWall.position.set(6.8, 2.2, 0);
       rightWall.scale.set(1.1, 2.4, 1.5);
-      rightWall.rotation.set(i * 0.5, i * 0.4, -0.15);
+      rightWall.rotation.set(j * 0.5, j * 0.4, -0.15);
       pair.add(rightWall);
 
-      /* 洞窟用天井アーチ */
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(14.5, 1.5, 2.6), rockMat);
-      arch.position.set(0, 7.6, 0);
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(14.8, 1.5, 2.6), rockMat);
+      arch.position.set(0, 7.8, 0);
       arch.name = "caveRoof";
       pair.add(arch);
 
-      envGroup.add(pair);
+      playWorldGroup.add(pair);
       envPillars.push(pair);
     }
 
-    /* 火山地帯用の溶岩フロア */
-    const lavaGeo = new THREE.PlaneGeometry(90, 140);
-    const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff3d00 });
-    lavaPlane = new THREE.Mesh(lavaGeo, lavaMat);
+    lavaPlane = new THREE.Mesh(new THREE.PlaneGeometry(90, 140), new THREE.MeshBasicMaterial({ color: 0xff3d00 }));
     lavaPlane.rotation.x = -Math.PI / 2;
     lavaPlane.position.set(0, -4.5, -45);
     lavaPlane.visible = false;
-    scene.add(lavaPlane);
+    playWorldGroup.add(lavaPlane);
 
-    /* 星空の空中レール用の星屑パーティクル */
-    const starCount = 900;
+    const starCount = 850;
     const starPositions = new Float32Array(starCount * 3);
     for (let s = 0; s < starCount; s++) {
       starPositions[s * 3] = (Math.random() - 0.5) * 110;
@@ -546,190 +486,414 @@
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({
-      color: 0xe0f2fe,
-      size: 0.42,
-      transparent: true,
-      opacity: 0.92
-    });
-    starField = new THREE.Points(starGeo, starMat);
+    starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.42, transparent: true, opacity: 0.92 }));
     starField.visible = false;
-    scene.add(starField);
+    playWorldGroup.add(starField);
   }
 
-  /* ----------------------------------------------------------------------
-     左右ルートゲート（メイリオ看板＋風になびく3D国旗メッシュ）
-     ---------------------------------------------------------------------- */
-  function createSignTexture(initialText, sideLabel, accentHex) {
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 256;
-    const tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
-    drawSignCanvas(c, tex, initialText, sideLabel, accentHex, false);
-    return { canvas: c, texture: tex };
+  function buildStudioFloor() {
+    studioFloorGroup = new THREE.Group();
+    studioFloorGroup.visible = false;
+    scene.add(studioFloorGroup);
+
+    const shadowDisc = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 5.0),
+      new THREE.MeshBasicMaterial({ map: createShadowDiscTexture(), transparent: true, depthWrite: false })
+    );
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.01;
+    studioFloorGroup.add(shadowDisc);
+
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.7 });
+    [-0.64, 0.64].forEach(function (rx) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 3.2), railMat);
+      r.position.set(rx, 0.03, 0);
+      studioFloorGroup.add(r);
+    });
   }
 
-  function drawSignCanvas(c, tex, mainText, sideLabel, accentHex, isSelected) {
-    const ctx = c.getContext("2d");
-    const w = c.width;
-    const h = c.height;
+  function buildDetailedTrocco() {
+    cartRoot = new THREE.Group();
+    scene.add(cartRoot);
 
-    ctx.clearRect(0, 0, w, h);
+    cartMainMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.84, metalness: 0.08 });
+    cartSubMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.84, metalness: 0.08 });
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.55, metalness: 0.75 });
+    const innerMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.2 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.75, metalness: 0.1 });
 
-    /* 看板ベース */
-    ctx.fillStyle = isSelected ? "#0f2942" : "#1e293b";
-    ctx.fillRect(8, 8, w - 16, h - 16);
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.22, 2.25), chassisMat);
+    chassis.position.set(0, 0.42, 0);
+    cartRoot.add(chassis);
 
-    /* 外枠（選択中は金色で強調） */
-    ctx.lineWidth = isSelected ? 14 : 8;
-    ctx.strokeStyle = isSelected ? "#ffca28" : accentHex;
-    ctx.strokeRect(12, 12, w - 24, h - 24);
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.46, 2.12), cartMainMat);
+    lowerBody.position.set(0, 0.74, 0);
+    cartRoot.add(lowerBody);
 
-    /* 上部ルートラベル */
-    ctx.fillStyle = isSelected ? "#ffca28" : "#cbd5e1";
-    ctx.font = 'bold 28px "Meiryo", "メイリオ", sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(sideLabel, w / 2, 54);
+    const upperBand = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.26, 2.2), cartSubMat);
+    upperBand.position.set(0, 1.08, 0);
+    cartRoot.add(upperBand);
 
-    /* 中央メイン国名テキスト（自動縮小フィット） */
-    const text = String(mainText || "選択ルート");
-    let fontSize = 54;
-    ctx.font = 'bold ' + fontSize + 'px "Meiryo", "メイリオ", sans-serif';
-    while (ctx.measureText(text).width > w - 56 && fontSize > 26) {
-      fontSize -= 2;
-      ctx.font = 'bold ' + fontSize + 'px "Meiryo", "メイリオ", sans-serif';
+    const cabinHole = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.16, 1.84), innerMat);
+    cabinHole.position.set(0, 1.15, 0);
+    cartRoot.add(cabinHole);
+
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.24, 0.52), seatMat);
+    seat.position.set(0, 1.08, 0.42);
+    cartRoot.add(seat);
+
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.58 });
+    const windShield = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.34, 0.06), glassMat);
+    windShield.position.set(0, 1.32, -0.82);
+    windShield.rotation.x = 0.35;
+    cartRoot.add(windShield);
+
+    plateTexture = createNumberPlateTexture("01", "white");
+    const plateMat = new THREE.MeshBasicMaterial({ map: plateTexture });
+    const plateGeo = new THREE.PlaneGeometry(0.84, 0.38);
+
+    plateMeshRight = new THREE.Mesh(plateGeo, plateMat);
+    plateMeshRight.position.set(0.755, 0.74, 0);
+    plateMeshRight.rotation.y = Math.PI / 2;
+    cartRoot.add(plateMeshRight);
+
+    plateMeshLeft = new THREE.Mesh(plateGeo, plateMat);
+    plateMeshLeft.position.set(-0.755, 0.74, 0);
+    plateMeshLeft.rotation.y = -Math.PI / 2;
+    cartRoot.add(plateMeshLeft);
+
+    wheelGroup = new THREE.Group();
+    frontGroup = new THREE.Group();
+    backGroup = new THREE.Group();
+    cartRoot.add(wheelGroup);
+    cartRoot.add(frontGroup);
+    cartRoot.add(backGroup);
+  }
+
+  function clearGroup(group) {
+    while (group.children.length > 0) {
+      group.remove(group.children[0]);
     }
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(text, w / 2, 152);
-
-    tex.needsUpdate = true;
   }
 
-  function buildGateAndFlags() {
-    gateGroup = new THREE.Group();
-    gateGroup.position.set(0, 0, -13.5);
-    scene.add(gateGroup);
+  function rebuildWheels(wheelId) {
+    clearGroup(wheelGroup);
+    wheelNodes = [];
 
-    const ironTex = getPbrTextures("gate_iron", [60, 68, 82], 14, "noise", 1, 2);
-    const frameMat = new THREE.MeshStandardMaterial({
-      map: ironTex.map,
-      normalMap: ironTex.normalMap,
-      roughness: 0.45,
-      metalness: 0.78
+    const isMonster = wheelId === "monster_wheel";
+    const isOffroad = wheelId === "offroad" || isMonster;
+    const isGold = wheelId === "gold_spoke";
+    const isNeon = wheelId === "neon_rim";
+    const isMagma = wheelId === "magma_wheel";
+    const isCrystal = wheelId === "crystal_wheel";
+    const isGear = wheelId === "gear_wheel";
+
+    const radius = isMonster ? 0.42 : isOffroad ? 0.34 : 0.28;
+    const width = isMonster ? 0.32 : isOffroad ? 0.26 : 0.16;
+
+    const tireMat = new THREE.MeshStandardMaterial({
+      color: isCrystal ? 0x7dd3fc : isMagma ? 0x27272a : isOffroad ? 0x111827 : 0x334155,
+      roughness: isCrystal ? 0.15 : isOffroad ? 0.85 : 0.4,
+      metalness: isCrystal ? 0.2 : isOffroad ? 0.15 : 0.75,
+      transparent: isCrystal,
+      opacity: isCrystal ? 0.78 : 1.0
     });
 
-    /* 左右と中央の鉄骨支柱＋上部ビーム */
-    [-4.3, 0, 4.3].forEach(function (px) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 5.8, 0.32), frameMat);
-      post.position.set(px, 2.9, 0);
-      gateGroup.add(post);
+    const hubColor = isGold ? 0xfacc15 : isNeon ? 0x38bdf8 : isMagma ? 0xf97316 : isCrystal ? 0xe0f2fe : isGear ? 0xd97706 : 0x94a3b8;
+    const hubEmissive = isNeon ? 0x0ea5e9 : isMagma ? 0xdc2626 : isCrystal ? 0x38bdf8 : 0x000000;
+    const hubMat = new THREE.MeshStandardMaterial({
+      color: hubColor,
+      emissive: hubEmissive,
+      emissiveIntensity: (isNeon || isMagma || isCrystal) ? 0.9 : 0,
+      roughness: 0.26,
+      metalness: 0.84
     });
+    const axleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.8 });
 
-    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.36, 0.36), frameMat);
-    topBeam.position.set(0, 5.7, 0);
-    gateGroup.add(topBeam);
+    [-0.68, 0.68].forEach(function (az) {
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.62, 10), axleMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.set(0, radius, az);
+      wheelGroup.add(axle);
 
-    /* 左看板・右看板 */
-    const leftSignData = createSignTexture("ひだり", "ひだりルート", "#38bdf8");
-    leftSignCanvas = leftSignData.canvas;
-    leftSignTex = leftSignData.texture;
-    leftSignMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.5, 1.75),
-      new THREE.MeshStandardMaterial({ map: leftSignTex, roughness: 0.35, metalness: 0.1 })
-    );
-    leftSignMesh.position.set(-2.15, 4.45, 0.22);
-    gateGroup.add(leftSignMesh);
+      [-0.74, 0.74].forEach(function (ax) {
+        const wPivot = new THREE.Group();
+        wPivot.position.set(ax, radius, az);
 
-    const rightSignData = createSignTexture("みぎ", "みぎルート", "#fb923c");
-    rightSignCanvas = rightSignData.canvas;
-    rightSignTex = rightSignData.texture;
-    rightSignMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.5, 1.75),
-      new THREE.MeshStandardMaterial({ map: rightSignTex, roughness: 0.35, metalness: 0.1 })
-    );
-    rightSignMesh.position.set(2.15, 4.45, 0.22);
-    gateGroup.add(rightSignMesh);
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 18), tireMat);
+        tire.rotation.z = Math.PI / 2;
+        wPivot.add(tire);
 
-    /* 逆トロッコモード用：風になびく3D国旗メッシュ（左右2枚） */
-    const clothTex = getPbrTextures("flag_cloth", [255, 255, 255], 6, "cloth", 4, 3);
-    const flagGeoL = new THREE.PlaneGeometry(3.3, 2.15, 24, 14);
-    const flagGeoR = new THREE.PlaneGeometry(3.3, 2.15, 24, 14);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.03, 12), hubMat);
+        hub.rotation.z = Math.PI / 2;
+        wPivot.add(hub);
 
-    leftFlagBasePos = Float32Array.from(flagGeoL.attributes.position.array);
-    rightFlagBasePos = Float32Array.from(flagGeoR.attributes.position.array);
+        const spokeCount = isGear ? 6 : 2;
+        for (let s = 0; s < spokeCount; s++) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, radius * (isGear ? 2.15 : 1.5), isGear ? 0.09 : 0.06), hubMat);
+          bar.rotation.x = (s * Math.PI) / spokeCount;
+          wPivot.add(bar);
+        }
 
-    const leftFlagMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      normalMap: clothTex.normalMap,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.72,
-      metalness: 0.04,
-      side: THREE.DoubleSide
-    });
-
-    const rightFlagMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      normalMap: clothTex.normalMap,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.72,
-      metalness: 0.04,
-      side: THREE.DoubleSide
-    });
-
-    leftFlagMesh = new THREE.Mesh(flagGeoL, leftFlagMat);
-    leftFlagMesh.position.set(-2.15, 3.65, 0.32);
-    leftFlagMesh.visible = false;
-    gateGroup.add(leftFlagMesh);
-
-    rightFlagMesh = new THREE.Mesh(flagGeoR, rightFlagMat);
-    rightFlagMesh.position.set(2.15, 3.65, 0.32);
-    rightFlagMesh.visible = false;
-    gateGroup.add(rightFlagMesh);
-  }
-
-  /* ----------------------------------------------------------------------
-     プレイヤーのトロッコ車体（画面手前下部に臨場感配置）
-     ---------------------------------------------------------------------- */
-  function buildTroccoCart() {
-    cartGroup = new THREE.Group();
-    cartGroup.position.set(currentX, 0.45, 3.9);
-    scene.add(cartGroup);
-
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0xd84315,
-      roughness: 0.42,
-      metalness: 0.55
-    });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xffca28,
-      roughness: 0.3,
-      metalness: 0.75
-    });
-
-    /* 車体フロントバンパー＆サイド縁（一人称〜後方視点で見える枠） */
-    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.56, 0.14), bodyMat);
-    frontWall.position.set(0, 0.25, -0.78);
-    cartGroup.add(frontWall);
-
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.1, 0.2), trimMat);
-    topBar.position.set(0, 0.55, -0.78);
-    cartGroup.add(topBar);
-
-    [-0.68, 0.68].forEach(function (sx) {
-      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 1.5), bodyMat);
-      sideRail.position.set(sx, 0.25, 0);
-      cartGroup.add(sideRail);
+        wheelGroup.add(wPivot);
+        wheelNodes.push(wPivot);
+      });
     });
   }
 
-  /* ----------------------------------------------------------------------
-     ポイント切替時の火花パーティクルシステム
-     ---------------------------------------------------------------------- */
-  const SPARK_MAX = 90;
-  let sparkVelocities = [];
-  let sparkAges = [];
+  function rebuildFrontParts(frontId) {
+    clearGroup(frontGroup);
+    frontSpinNodes = [];
+
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.82 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.24, metalness: 0.88 });
+    const glowWarm = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const glowWhite = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+    const glowCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    if (frontId === "twin_rally") {
+      [-0.42, 0.42].forEach(function (lx) {
+        const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 14), metalMat);
+        housing.rotation.x = Math.PI / 2;
+        housing.position.set(lx, 0.86, -1.12);
+        frontGroup.add(housing);
+
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14), glowWarm);
+        lens.rotation.y = Math.PI;
+        lens.position.set(lx, 0.86, -1.22);
+        frontGroup.add(lens);
+      });
+    } else if (frontId === "led_bar") {
+      const barFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.16, 0.14), metalMat);
+      barFrame.position.set(0, 0.92, -1.12);
+      frontGroup.add(barFrame);
+
+      const led = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.09, 0.04), glowWhite);
+      led.position.set(0, 0.92, -1.19);
+      frontGroup.add(led);
+    } else if (frontId === "cowcatcher") {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.16, 0.18), metalMat);
+      beam.position.set(0, 0.48, -1.2);
+      frontGroup.add(beam);
+
+      for (let i = -2; i <= 2; i++) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.36), metalMat);
+        rib.position.set(i * 0.28, 0.32, -1.32);
+        rib.rotation.x = 0.55;
+        frontGroup.add(rib);
+      }
+
+      const singleH = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.16, 14), metalMat);
+      singleH.rotation.x = Math.PI / 2;
+      singleH.position.set(0, 0.92, -1.12);
+      frontGroup.add(singleH);
+
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.12, 14), glowWarm);
+      lens.rotation.y = Math.PI;
+      lens.position.set(0, 0.92, -1.21);
+      frontGroup.add(lens);
+    } else if (frontId === "propeller") {
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.28, 14), goldMat);
+      nose.rotation.x = -Math.PI / 2;
+      nose.position.set(0, 0.84, -1.18);
+      frontGroup.add(nose);
+
+      const propPivot = new THREE.Group();
+      propPivot.position.set(0, 0.84, -1.26);
+      const blade1 = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.12, 0.03), metalMat);
+      const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.28, 0.03), metalMat);
+      propPivot.add(blade1);
+      propPivot.add(blade2);
+      frontGroup.add(propPivot);
+      frontSpinNodes.push(propPivot);
+    } else if (frontId === "quad_laser") {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.2, 0.16), metalMat);
+      bar.position.set(0, 0.88, -1.12);
+      frontGroup.add(bar);
+      [-0.5, -0.17, 0.17, 0.5].forEach(function (lx) {
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), glowCyan);
+        lens.rotation.y = Math.PI;
+        lens.position.set(lx, 0.88, -1.21);
+        frontGroup.add(lens);
+      });
+    } else if (frontId === "gold_emblem") {
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), goldMat);
+      crest.position.set(0, 0.88, -1.15);
+      frontGroup.add(crest);
+      [-1, 1].forEach(function (dir) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.06), goldMat);
+        wing.position.set(dir * 0.42, 0.94, -1.12);
+        wing.rotation.z = dir * 0.28;
+        frontGroup.add(wing);
+      });
+    } else if (frontId === "drill_bumper") {
+      const basePlate = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.34, 0.2), metalMat);
+      basePlate.position.set(0, 0.68, -1.14);
+      frontGroup.add(basePlate);
+
+      const drillPivot = new THREE.Group();
+      drillPivot.position.set(0, 0.68, -1.24);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.72, 14), goldMat);
+      cone.rotation.x = -Math.PI / 2;
+      cone.position.z = -0.32;
+      drillPivot.add(cone);
+
+      const spiral = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.45), metalMat);
+      spiral.position.z = -0.22;
+      drillPivot.add(spiral);
+      frontGroup.add(drillPivot);
+      frontSpinNodes.push(drillPivot);
+    } else {
+      const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.18, 14), metalMat);
+      housing.rotation.x = Math.PI / 2;
+      housing.position.set(0, 0.86, -1.12);
+      frontGroup.add(housing);
+
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14), glowWarm);
+      lens.rotation.y = Math.PI;
+      lens.position.set(0, 0.86, -1.22);
+      frontGroup.add(lens);
+    }
+  }
+
+  function rebuildBackParts(backId) {
+    clearGroup(backGroup);
+    backSpinNodes = [];
+    rocketFlames = [];
+
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.8 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.9 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.24, metalness: 0.88 });
+    const tailRed = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    [-0.52, 0.52].forEach(function (tx) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.05), tailRed);
+      lamp.position.set(tx, 0.84, 1.08);
+      backGroup.add(lamp);
+    });
+
+    const addWing = backId === "wing" || backId === "full_aero" || backId === "double_gt";
+    const addDoubleWing = backId === "double_gt";
+    const addMuffler = backId === "muffler" || backId === "full_aero";
+
+    if (addWing) {
+      [-0.56, 0.56].forEach(function (sx) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, addDoubleWing ? 0.64 : 0.48, 0.22), darkMat);
+        strut.position.set(sx, addDoubleWing ? 1.46 : 1.38, 0.92);
+        strut.rotation.x = -0.2;
+        backGroup.add(strut);
+      });
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.08, 0.38), cartSubMat);
+      blade.position.set(0, 1.62, 0.98);
+      blade.rotation.x = 0.14;
+      backGroup.add(blade);
+      [-0.91, 0.91].forEach(function (ex) {
+        const endPlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, addDoubleWing ? 0.38 : 0.24, 0.44), darkMat);
+        endPlate.position.set(ex, addDoubleWing ? 1.68 : 1.62, 0.98);
+        backGroup.add(endPlate);
+      });
+      if (addDoubleWing) {
+        const topBlade = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.07, 0.32), goldMat);
+        topBlade.position.set(0, 1.82, 1.04);
+        topBlade.rotation.x = 0.18;
+        backGroup.add(topBlade);
+      }
+    }
+
+    if (addMuffler) {
+      [-0.36, 0.36].forEach(function (mx) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.55, 14), chromeMat);
+        pipe.rotation.x = Math.PI / 2 - 0.18;
+        pipe.position.set(mx, 0.52, 1.24);
+        backGroup.add(pipe);
+
+        const core = new THREE.Mesh(new THREE.CircleGeometry(0.085, 12), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        core.position.set(mx, 0.57, 1.52);
+        backGroup.add(core);
+      });
+    }
+
+    if (backId === "carrier") {
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.08, 0.82), darkMat);
+      rack.position.set(0, 1.32, 0.58);
+      backGroup.add(rack);
+
+      const chestMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7, metalness: 0.2 });
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.5), chestMat);
+      chest.position.set(0, 1.56, 0.58);
+      backGroup.add(chest);
+
+      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.09, 0.54), goldMat);
+      clasp.position.set(0, 1.58, 0.58);
+      backGroup.add(clasp);
+    }
+
+    if (backId === "patrol_lamp") {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.36, 10), darkMat);
+      pole.position.set(0, 1.36, 0.78);
+      backGroup.add(pole);
+
+      const lampPivot = new THREE.Group();
+      lampPivot.position.set(0, 1.62, 0.78);
+      const dome = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.17, 0.24, 14),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.85, transparent: true, opacity: 0.85 })
+      );
+      const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      lampPivot.add(dome);
+      lampPivot.add(reflector);
+      backGroup.add(lampPivot);
+      backSpinNodes.push(lampPivot);
+    }
+
+    if (backId === "gold_treasure") {
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.08, 0.88), darkMat);
+      rack.position.set(0, 1.24, 0.52);
+      backGroup.add(rack);
+
+      [-0.32, 0, 0.32].forEach(function (gx, i) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.56), goldMat);
+        bar.position.set(gx, 1.36 + (i % 2) * 0.06, 0.52);
+        backGroup.add(bar);
+      });
+      const ruby = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.2, 0),
+        new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.5, roughness: 0.1 })
+      );
+      ruby.position.set(-0.18, 1.56, 0.48);
+      backGroup.add(ruby);
+
+      const sapphire = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.1 })
+      );
+      sapphire.position.set(0.2, 1.58, 0.55);
+      backGroup.add(sapphire);
+    }
+
+    if (backId === "rocket_booster") {
+      [-0.38, 0.38].forEach(function (rx) {
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.85, 16), chromeMat);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(rx, 0.96, 1.15);
+        backGroup.add(pod);
+
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.28, 16), goldMat);
+        nose.rotation.x = -Math.PI / 2;
+        nose.position.set(rx, 0.96, 0.6);
+        backGroup.add(nose);
+
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.65, 12),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        flame.rotation.x = Math.PI / 2;
+        flame.position.set(rx, 0.96, 1.88);
+        backGroup.add(flame);
+        rocketFlames.push(flame);
+      });
+    }
+  }
 
   function buildSparkParticles() {
     const positions = new Float32Array(SPARK_MAX * 3);
@@ -747,109 +911,196 @@
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
 
-    const mat = new THREE.PointsMaterial({
+    sparkSystem = new THREE.Points(geo, new THREE.PointsMaterial({
       color: 0xffd54f,
       size: 0.18,
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
       depthWrite: false
-    });
-
-    sparkSystem = new THREE.Points(geo, mat);
+    }));
     scene.add(sparkSystem);
   }
 
+  function applyPaintToMaterial(mat, colorId, fp) {
+    if (!mat) return;
+    const def = COLOR_DEFS[colorId] || COLOR_DEFS.red;
+    const tex = getPaintTexture(colorId);
+
+    mat.roughness = def.type === "glitter" || def.type === "aurora" ? 0.2 : fp.roughness;
+    mat.metalness = def.type === "glitter" ? 0.72 : fp.metalness;
+
+    if (tex) {
+      mat.map = tex;
+      mat.color.setHex(0xffffff);
+    } else {
+      mat.map = null;
+      if (def.type !== "rainbow") {
+        mat.color.setHex(def.hex || 0xc62828);
+      }
+    }
+    mat.needsUpdate = true;
+  }
+
+  function applyCustomization(cfg) {
+    if (!cfg) return;
+    activeCustom = Object.assign({}, activeCustom, cfg);
+
+    const fp = FINISH_PRESETS[activeCustom.finish] || FINISH_PRESETS.matte;
+    const isTwo = activeCustom.tone === "two";
+    const subId = isTwo ? activeCustom.subColor : activeCustom.mainColor;
+
+    applyPaintToMaterial(cartMainMat, activeCustom.mainColor, fp);
+    applyPaintToMaterial(cartSubMat, subId, fp);
+
+    if (wheelGroup) rebuildWheels(activeCustom.wheel);
+    if (frontGroup) rebuildFrontParts(activeCustom.front);
+    if (backGroup) rebuildBackParts(activeCustom.back);
+
+    const numText = String(activeCustom.number || "").trim();
+    const showPlate = Boolean(numText);
+    if (plateMeshLeft && plateMeshRight) {
+      plateMeshLeft.visible = showPlate;
+      plateMeshRight.visible = showPlate;
+      if (showPlate) {
+        if (plateTexture) plateTexture.dispose();
+        plateTexture = createNumberPlateTexture(numText, activeCustom.plateStyle || "white");
+        plateMeshLeft.material.map = plateTexture;
+        plateMeshLeft.material.needsUpdate = true;
+      }
+    }
+  }
+
+  function getStudioSubViewport(w, h) {
+    const vp = document.getElementById("studio-viewport");
+    const rect = vp ? vp.getBoundingClientRect() : null;
+    const isMobile = w <= 760;
+
+    if (!rect || rect.width < 40 || rect.height < 40) {
+      return isMobile
+        ? { x: 0, y: Math.round(h * 0.57), w: w, h: Math.round(h * 0.35) }
+        : { x: Math.min(360, Math.round(w * 0.42)), y: 60, w: Math.max(200, w - 360), h: Math.max(200, h - 120) };
+    }
+
+    const topPad = isMobile ? 46 : 64;
+    const bottomPad = isMobile ? 48 : 34;
+    const leftPad = isMobile ? 6 : 16;
+    const rightPad = isMobile ? 6 : 82;
+
+    const areaLeft = rect.left + leftPad;
+    const areaTop = rect.top + topPad;
+    const areaW = Math.max(120, rect.width - leftPad - rightPad);
+    const areaH = Math.max(100, rect.height - topPad - bottomPad);
+
+    return {
+      x: Math.round(areaLeft),
+      y: Math.round(h - (areaTop + areaH)),
+      w: Math.round(areaW),
+      h: Math.round(areaH)
+    };
+  }
+
+  function setMode(mode) {
+    currentMode = mode === "studio" ? "studio" : "play";
+    if (!scene || !camera || !webglAvailable) return;
+
+    const isStudio = currentMode === "studio";
+    if (playWorldGroup) playWorldGroup.visible = !isStudio;
+    if (studioFloorGroup) studioFloorGroup.visible = isStudio;
+    if (studioFillLight) studioFillLight.visible = isStudio;
+    if (headlampLight) headlampLight.visible = !isStudio;
+    if (areaAccentLight) areaAccentLight.visible = !isStudio;
+    if (sparkSystem) sparkSystem.visible = !isStudio;
+
+    if (isStudio) {
+      camera.fov = 40;
+      scene.background = new THREE.Color(0xf8fafc);
+      scene.fog = null;
+      if (ambientLight) { ambientLight.color.setHex(0xffffff); ambientLight.intensity = 0.58; }
+      if (dirLight) { dirLight.color.setHex(0xffffff); dirLight.intensity = 0.9; }
+      if (studioFillLight) { studioFillLight.color.setHex(0xe0f2fe); studioFillLight.intensity = 0.38; }
+      if (renderer) renderer.toneMappingExposure = 0.98;
+      if (cartRoot) {
+        cartRoot.position.set(0, 0, 0);
+        cartRoot.rotation.set(0, 0, 0);
+      }
+      setStudioAngle("body", true);
+    } else {
+      camera.fov = 52;
+      if (renderer) {
+        renderer.setScissorTest(false);
+        renderer.toneMappingExposure = 1.1;
+      }
+      setArea(currentArea);
+      resetPosition();
+    }
+    handleResize();
+  }
+
+  function setStudioAngle(presetKey, instant) {
+    const p = STUDIO_PRESETS[presetKey] || STUDIO_PRESETS.body;
+    targetStudioYaw = p.yaw;
+    targetStudioPitch = p.pitch;
+    targetStudioZoom = p.zoom;
+    if (instant) {
+      studioYaw = p.yaw;
+      studioPitch = p.pitch;
+      studioZoom = p.zoom;
+    }
+  }
+
+  function rotateStudio(deltaX, deltaY) {
+    if (currentMode !== "studio") return;
+    targetStudioYaw -= deltaX * 0.01;
+    targetStudioPitch = Math.max(0.06, Math.min(1.02, targetStudioPitch + deltaY * 0.008));
+  }
+
+  function triggerFrontShowcase(durationSec) {
+    if (currentMode !== "play" || !webglAvailable) return;
+    frontShowcaseDuration = durationSec || 2.5;
+    frontShowcaseTimer = frontShowcaseDuration;
+  }
+
   function triggerSparkBurst(side) {
-    if (!sparkSystem || !webglAvailable) return;
+    if (!sparkSystem || currentMode !== "play" || !webglAvailable) return;
     const posAttr = sparkSystem.geometry.attributes.position;
-    const spawnX = side === "right" ? 1.35 : -1.35;
-    const count = currentQuality === "low" ? 28 : currentQuality === "medium" ? 55 : SPARK_MAX;
+    const spawnX = side === "right" ? 1.35 : side === "left" ? -1.35 : 0;
+    const count = currentQuality === "low" ? 28 : SPARK_MAX;
 
     for (let i = 0; i < count; i++) {
-      posAttr.setXYZ(i, spawnX + (Math.random() - 0.5) * 0.7, 0.22, 2.8 + (Math.random() - 0.5) * 0.8);
-      sparkVelocities[i].set(
-        (Math.random() - 0.5) * 5.2,
-        1.8 + Math.random() * 4.2,
-        2.0 + Math.random() * 4.5
-      );
+      posAttr.setXYZ(i, spawnX + (Math.random() - 0.5) * 0.9, 0.22, 3.6 + (Math.random() - 0.5) * 0.8);
+      sparkVelocities[i].set((Math.random() - 0.5) * 4.8, 1.6 + Math.random() * 3.8, 2.0 + Math.random() * 4.0);
       sparkAges[i] = 0;
     }
     posAttr.needsUpdate = true;
   }
 
-  /* ----------------------------------------------------------------------
-     風になびく3D国旗の頂点アニメーション更新
-     ---------------------------------------------------------------------- */
-  function updateFlagClothWave(mesh, basePositions, timeSec, phaseOffset) {
-    if (!mesh || !mesh.visible || !basePositions) return;
-    const posAttr = mesh.geometry.attributes.position;
-    const arr = posAttr.array;
-
-    for (let i = 0; i < arr.length; i += 3) {
-      const bx = basePositions[i];
-      const by = basePositions[i + 1];
-      /* 左端（旗竿側 bx = -1.65）を固定し、右端に向かって大きく波打たせる */
-      const pinFactor = Math.max(0, (bx + 1.65) / 3.3);
-      const wave1 = Math.sin(bx * 2.6 - timeSec * 6.5 + phaseOffset) * 0.16;
-      const wave2 = Math.cos(by * 3.1 - timeSec * 4.8 + phaseOffset) * 0.06;
-      arr[i + 2] = (wave1 + wave2) * pinFactor;
-    }
-    posAttr.needsUpdate = true;
-    if (currentQuality !== "low") {
-      mesh.geometry.computeVertexNormals();
-    }
-  }
-
-  /* ----------------------------------------------------------------------
-     外部制御APIメソッド群
-     ---------------------------------------------------------------------- */
   function setQuality(quality) {
     currentQuality = quality === "high" || quality === "low" ? quality : "medium";
     if (!renderer || !webglAvailable) return;
-
     const maxDpr = currentQuality === "high" ? 2.0 : currentQuality === "medium" ? 1.5 : 1.0;
     renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, maxDpr));
     renderer.setSize(global.innerWidth, global.innerHeight, false);
-
-    const enableShadow = currentQuality === "high";
-    renderer.shadowMap.enabled = enableShadow;
-    if (dirLight) {
-      dirLight.castShadow = enableShadow;
-    }
   }
 
   function setArea(areaIndex) {
-    const id = Math.max(1, Math.min(5, Number(areaIndex) || 1));
-    currentArea = id;
-    const cfg = AREA_CONFIGS[id];
+    currentArea = Math.max(1, Math.min(5, Number(areaIndex) || 1));
+    const cfg = AREA_CONFIGS[currentArea];
     if (!cfg) return;
 
     if (!scene || !webglAvailable) {
-      applyFallbackBackground(id);
+      applyFallbackBackground(currentArea);
       return;
     }
+    if (currentMode !== "play") return;
 
     scene.background = new THREE.Color(cfg.skyColor);
     scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
-
-    if (ambientLight) {
-      ambientLight.color.setHex(cfg.ambientColor);
-      ambientLight.intensity = cfg.ambientIntensity;
-    }
-    if (dirLight) {
-      dirLight.color.setHex(cfg.dirColor);
-      dirLight.intensity = cfg.dirIntensity;
-    }
-    if (areaAccentLight) {
-      areaAccentLight.color.setHex(cfg.accentColor);
-    }
-    if (lavaPlane) {
-      lavaPlane.visible = cfg.hasLava;
-    }
-    if (starField) {
-      starField.visible = cfg.hasStars;
-    }
+    if (ambientLight) { ambientLight.color.setHex(cfg.ambientColor); ambientLight.intensity = cfg.ambientIntensity; }
+    if (dirLight) { dirLight.color.setHex(cfg.dirColor); dirLight.intensity = cfg.dirIntensity; }
+    if (areaAccentLight) areaAccentLight.color.setHex(cfg.accentColor);
+    if (lavaPlane) lavaPlane.visible = cfg.hasLava;
+    if (starField) starField.visible = cfg.hasStars;
 
     envPillars.forEach(function (pair) {
       const roof = pair.getObjectByName("caveRoof");
@@ -857,41 +1108,8 @@
     });
   }
 
-  function loadFlagTextureIntoMesh(mesh, url) {
-    if (!mesh || !textureLoader || !url || !webglAvailable) return;
-    textureLoader.load(
-      url,
-      function (tex) {
-        tex.encoding = THREE.sRGBEncoding;
-        mesh.material.map = tex;
-        mesh.material.needsUpdate = true;
-      },
-      undefined,
-      function () {
-        /* 読み込み失敗時もマテリアル色でフォールバック */
-      }
-    );
-  }
-
-  function setQuestionVisuals(options) {
-    /* 下部ボタンに国名・国旗を表示するため、奥の3D看板と3D国旗は非表示にする */
-    if (leftFlagMesh) leftFlagMesh.visible = false;
-    if (rightFlagMesh) rightFlagMesh.visible = false;
-    if (leftSignMesh) leftSignMesh.visible = false;
-    if (rightSignMesh) rightSignMesh.visible = false;
-  }
-
-  let cachedLeftLabel = "ひだり";
-  let cachedRightLabel = "みぎ";
-
-  function updateSignSelection(leftLabel, rightLabel) {
-    if (typeof leftLabel === "string") cachedLeftLabel = leftLabel;
-    if (typeof rightLabel === "string") cachedRightLabel = rightLabel;
-
-    if (leftFlagMesh) leftFlagMesh.visible = false;
-    if (rightFlagMesh) rightFlagMesh.visible = false;
-    if (leftSignMesh) leftSignMesh.visible = false;
-    if (rightSignMesh) rightSignMesh.visible = false;
+  function setQuestionVisuals() {
+    /* 下部ボタンに国名・国旗を表示するため、奥の3D看板は使用しない */
   }
 
   function setSelectedSide(side, withSpark) {
@@ -899,7 +1117,6 @@
     const changed = selectedSide !== nextSide;
     selectedSide = nextSide;
     targetX = selectedSide === "right" ? 1.35 : selectedSide === "left" ? -1.35 : 0;
-    updateSignSelection();
 
     if (changed && withSpark !== false && selectedSide !== "center") {
       triggerSparkBurst(selectedSide);
@@ -910,40 +1127,36 @@
     runningState = nextState || "running";
     if (runningState === "falling") {
       fallTimer = 0;
-    } else if (runningState === "detour") {
-      detourTimer = 0;
+      frontShowcaseTimer = 0;
     }
   }
 
   function resetPosition() {
     runningState = "running";
     fallTimer = 0;
-    detourTimer = 0;
-    shakeIntensity = 0;
-    currentX = selectedSide === "right" ? 1.35 : -1.35;
+    frontShowcaseTimer = 0;
+    currentX = selectedSide === "right" ? 1.35 : selectedSide === "left" ? -1.35 : 0;
     targetX = currentX;
     currentRoll = 0;
-    if (camera) {
-      camera.position.set(currentX, 2.35, 6.2);
-      camera.rotation.set(0, 0, 0);
-      camera.lookAt(currentX * 0.45, 1.85, -14);
+    if (cartRoot) {
+      cartRoot.position.set(currentX, 0.24, 3.3);
+      cartRoot.rotation.set(0, 0, 0);
     }
-    if (cartGroup) {
-      cartGroup.position.set(currentX, 0.45, 3.9);
-      cartGroup.rotation.set(0, 0, 0);
+    if (camera && currentMode === "play") {
+      camera.position.set(currentX * 0.8 + 0.95, 3.65, 9.5);
+      camera.lookAt(currentX * 0.65, 1.05, -2.0);
     }
   }
 
   function handleResize() {
     if (!renderer || !camera || !webglAvailable) return;
-    camera.aspect = global.innerWidth / global.innerHeight;
-    camera.updateProjectionMatrix();
     setQuality(currentQuality);
+    if (currentMode === "play") {
+      camera.aspect = global.innerWidth / global.innerHeight;
+      camera.updateProjectionMatrix();
+    }
   }
 
-  /* ----------------------------------------------------------------------
-     メインアニメーションループ（60fpsターゲット）
-     ---------------------------------------------------------------------- */
   function animate(now) {
     if (!renderer || !scene || !camera || !webglAvailable) return;
     animFrameId = global.requestAnimationFrame(animate);
@@ -952,95 +1165,164 @@
     lastTimestamp = now;
     elapsedTotal += dt;
 
-    /* 走行速度決定 */
+    if (activeCustom.mainColor === "rainbow" && cartMainMat) {
+      cartMainMat.color.setHSL((elapsedTotal * 0.22) % 1, 0.82, 0.52);
+    }
+    const subId = activeCustom.tone === "two" ? activeCustom.subColor : activeCustom.mainColor;
+    if (subId === "rainbow" && cartSubMat) {
+      cartSubMat.color.setHSL(((elapsedTotal * 0.22) + 0.33) % 1, 0.82, 0.52);
+    }
+
+    for (let f = 0; f < frontSpinNodes.length; f++) {
+      frontSpinNodes[f].rotation.z += dt * 14.0;
+    }
+    for (let b = 0; b < backSpinNodes.length; b++) {
+      backSpinNodes[b].rotation.y += dt * 8.0;
+    }
+    for (let r = 0; r < rocketFlames.length; r++) {
+      const sc = 0.85 + Math.sin(elapsedTotal * 45 + r) * 0.28;
+      rocketFlames[r].scale.set(1, sc, 1);
+    }
+
+    const w = global.innerWidth;
+    const h = global.innerHeight;
+
+    if (currentMode === "studio") {
+      studioYaw += (targetStudioYaw - studioYaw) * Math.min(1, dt * 8.5);
+      studioPitch += (targetStudioPitch - studioPitch) * Math.min(1, dt * 8.5);
+      studioZoom += (targetStudioZoom - studioZoom) * Math.min(1, dt * 8.5);
+
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, w, h);
+      renderer.setClearColor(0xf8fafc, 1);
+      renderer.clear();
+
+      const sub = getStudioSubViewport(w, h);
+      const subAspect = sub.w / Math.max(1, sub.h);
+      camera.aspect = subAspect;
+      camera.updateProjectionMatrix();
+
+      const tanHalfV = Math.tan((camera.fov * Math.PI) / 360);
+      const fitHeightDist = 1.72 / tanHalfV;
+      const fitWidthDist = 1.9 / (tanHalfV * subAspect);
+      const effDist = Math.max(fitHeightDist, fitWidthDist) * studioZoom;
+
+      const lookY = 0.84;
+      const cx = Math.sin(studioYaw) * Math.cos(studioPitch) * effDist;
+      const cy = lookY + Math.sin(studioPitch) * effDist;
+      const cz = -Math.cos(studioYaw) * Math.cos(studioPitch) * effDist;
+      camera.position.set(cx, cy, cz);
+      camera.lookAt(0, lookY, 0);
+
+      renderer.setViewport(sub.x, sub.y, sub.w, sub.h);
+      renderer.setScissor(sub.x, sub.y, sub.w, sub.h);
+      renderer.setScissorTest(true);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    /* プレイモード（全身基本カメラ ＋ 前方回り込みダイナミックカメラ） */
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+
     let forwardSpeed = 14.0;
     if (runningState === "idle") forwardSpeed = 6.5;
     else if (runningState === "detour") forwardSpeed = 18.5;
-    else if (runningState === "falling") forwardSpeed = 5.0;
-    else if (runningState === "clear") forwardSpeed = 4.0;
+    else if (runningState === "falling") forwardSpeed = 5.5;
 
-    /* レール＆環境支柱の無限スクロール */
     const moveDz = forwardSpeed * dt;
     for (let i = 0; i < trackSegments.length; i++) {
-      const seg = trackSegments[i];
-      seg.position.z += moveDz;
-      if (seg.position.z > 12) {
-        seg.position.z -= TRACK_SEGMENT_COUNT * TRACK_SEGMENT_LEN;
+      trackSegments[i].position.z += moveDz;
+      if (trackSegments[i].position.z > 16) {
+        trackSegments[i].position.z -= TRACK_SEGMENT_COUNT * TRACK_SEGMENT_LEN;
       }
     }
-
     for (let j = 0; j < envPillars.length; j++) {
-      const p = envPillars[j];
-      p.position.z += moveDz;
-      if (p.position.z > 12) {
-        p.position.z -= 18 * 5.0;
+      envPillars[j].position.z += moveDz;
+      if (envPillars[j].position.z > 16) {
+        envPillars[j].position.z -= 18 * 5.0;
       }
     }
+    if (starField && starField.visible) starField.rotation.z += dt * 0.025;
 
-    if (starField && starField.visible) {
-      starField.rotation.z += dt * 0.025;
+    const wheelSpin = forwardSpeed * dt * 2.4;
+    for (let wIdx = 0; wIdx < wheelNodes.length; wIdx++) {
+      wheelNodes[wIdx].rotation.x -= wheelSpin;
     }
 
-    /* 左右ルート切替のスムーズ補間と車体・カメラロール */
     const prevX = currentX;
-    currentX += (targetX - currentX) * Math.min(1, dt * 11.0);
+    currentX += (targetX - currentX) * Math.min(1, dt * 10.5);
     const lateralVel = (currentX - prevX) / dt;
-    const targetRoll = -lateralVel * 0.045;
-    currentRoll += (targetRoll - currentRoll) * Math.min(1, dt * 10.0);
+    currentRoll += (-lateralVel * 0.055 - currentRoll) * Math.min(1, dt * 10.0);
 
-    /* 揺れ・落下・迂回演出 */
-    let camY = 2.35;
-    let camZ = 6.2;
-    let extraShakeX = 0;
-    let extraShakeY = 0;
-
+    let cartY = 0.24;
+    let shakeX = 0;
+    let shakeY = 0;
     if (runningState === "detour") {
-      detourTimer += dt;
-      extraShakeX = Math.sin(elapsedTotal * 58) * 0.14;
-      extraShakeY = Math.cos(elapsedTotal * 72) * 0.12;
-      currentRoll += Math.sin(elapsedTotal * 26) * 0.04;
-    } else if (runningState === "running") {
-      extraShakeY = Math.sin(elapsedTotal * 28) * 0.018;
+      shakeX = Math.sin(elapsedTotal * 56) * 0.14;
+      shakeY = Math.cos(elapsedTotal * 70) * 0.12;
+      currentRoll += Math.sin(elapsedTotal * 24) * 0.05;
+    } else if (runningState === "running" || runningState === "idle") {
+      shakeY = Math.sin(elapsedTotal * 26) * 0.015;
     }
 
     if (runningState === "falling") {
       fallTimer += dt;
       if (fallTimer < 0.45) {
-        /* レールが途切れた瞬間の無重力浮遊 */
-        camY = 2.35 + Math.sin((fallTimer / 0.45) * Math.PI) * 0.42;
-        currentRoll += dt * 0.45;
+        cartY = 0.24 + Math.sin((fallTimer / 0.45) * Math.PI) * 0.5;
       } else {
-        /* 谷底へ急降下 */
         const dropT = fallTimer - 0.45;
-        camY = 2.35 - dropT * dropT * 14.5;
-        currentRoll += dt * 1.4;
+        cartY = 0.24 - dropT * dropT * 15.0;
       }
     }
 
-    if (cartGroup) {
-      cartGroup.position.set(currentX + extraShakeX * 0.6, camY - 1.9 + extraShakeY, 3.9);
-      cartGroup.rotation.z = currentRoll * 1.3;
-      if (runningState === "falling" && fallTimer >= 0.45) {
-        cartGroup.rotation.x = -(fallTimer - 0.45) * 1.1;
-      } else {
-        cartGroup.rotation.x = 0;
-      }
+    if (cartRoot) {
+      cartRoot.position.set(currentX + shakeX, cartY + shakeY, 3.3);
+      cartRoot.rotation.z = currentRoll * 1.4;
+      cartRoot.rotation.y = -lateralVel * 0.035;
+      cartRoot.rotation.x = runningState === "falling" && fallTimer >= 0.45 ? -(fallTimer - 0.45) * 1.2 : 0;
     }
 
-    camera.position.set(currentX + extraShakeX, camY + extraShakeY, camZ);
-    camera.lookAt(currentX * 0.45, camY - 0.5, -14);
-    camera.rotation.z += currentRoll;
+    const baseCamX = currentX * 0.78 + 0.95 + shakeX * 0.4;
+    const baseCamY = runningState === "falling" ? Math.max(1.5, 3.65 + (cartY - 0.24) * 0.45) : 3.65 + shakeY * 0.4;
+    const baseCamZ = 9.5;
+    const baseLookX = currentX * 0.65;
+    const baseLookY = Math.max(-5, cartY + 0.85);
+    const baseLookZ = -2.0;
+
+    if (frontShowcaseTimer > 0 && runningState === "running") {
+      frontShowcaseTimer = Math.max(0, frontShowcaseTimer - dt);
+      const u = 1 - frontShowcaseTimer / frontShowcaseDuration;
+      let blend = 1;
+      if (u < 0.22) blend = u / 0.22;
+      else if (u > 0.72) blend = (1 - u) / 0.28;
+      blend = blend * blend * (3 - 2 * blend);
+
+      const frontSideSign = currentX >= 0 ? -1 : 1;
+      const frontCamX = currentX + frontSideSign * 2.45;
+      const frontCamY = cartY + 2.35;
+      const frontCamZ = -1.65;
+
+      camera.position.set(
+        baseCamX + (frontCamX - baseCamX) * blend,
+        baseCamY + (frontCamY - baseCamY) * blend,
+        baseCamZ + (frontCamZ - baseCamZ) * blend
+      );
+      camera.lookAt(
+        baseLookX + (currentX - baseLookX) * blend,
+        baseLookY + (cartY + 0.85 - baseLookY) * blend,
+        baseLookZ + (3.3 - baseLookZ) * blend
+      );
+    } else {
+      camera.position.set(baseCamX, baseCamY, baseCamZ);
+      camera.lookAt(baseLookX, baseLookY, baseLookZ);
+    }
 
     if (headlampLight) {
-      headlampLight.position.set(currentX, camY, 4.2);
-      headlampLight.target.position.set(currentX * 0.6, camY - 0.8, -18);
+      headlampLight.position.set(currentX, cartY + 1.1, 2.2);
+      headlampLight.target.position.set(currentX * 0.7, cartY + 0.4, -18);
     }
 
-    /* 風になびく3D国旗アニメーション更新 */
-    updateFlagClothWave(leftFlagMesh, leftFlagBasePos, elapsedTotal, 0.0);
-    updateFlagClothWave(rightFlagMesh, rightFlagBasePos, elapsedTotal, 1.4);
-
-    /* 火花パーティクル更新 */
     if (sparkSystem) {
       const posAttr = sparkSystem.geometry.attributes.position;
       let anyUpdated = false;
@@ -1055,9 +1337,7 @@
           anyUpdated = true;
         }
       }
-      if (anyUpdated) {
-        posAttr.needsUpdate = true;
-      }
+      if (anyUpdated) posAttr.needsUpdate = true;
     }
 
     renderer.render(scene, camera);
@@ -1065,15 +1345,18 @@
 
   global.TroccoScene3D = {
     init: init,
+    setMode: setMode,
+    setStudioAngle: setStudioAngle,
+    rotateStudio: rotateStudio,
     setQuality: setQuality,
     setArea: setArea,
     setQuestionVisuals: setQuestionVisuals,
     setSelectedSide: setSelectedSide,
     setRunningState: setRunningState,
     triggerSparkBurst: triggerSparkBurst,
+    triggerFrontShowcase: triggerFrontShowcase,
+    applyCustomization: applyCustomization,
     resetPosition: resetPosition,
-    isWebGLAvailable: function () {
-      return webglAvailable;
-    }
+    isWebGLAvailable: function () { return webglAvailable; }
   };
 })(window);
