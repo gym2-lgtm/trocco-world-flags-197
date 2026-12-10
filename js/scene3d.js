@@ -1,11 +1,11 @@
 /* ==========================================================================
    js/scene3d.js
-   トロッコアドベンチャー：ワールドフラッグ197（v3）
-   - 単色14種・グラデーション6種・キラキラ4種 ＋ 推し国旗車体ラッピング
+   トロッコアドベンチャー：ワールドフラッグ197（v3.1）
+   - 単色14種・グラデーション6種・キラキラ4種 ＋ 国旗車体ラッピング
    - 後部フラッグポール（風になびく3D国旗）
    - 正面8種・車輪8種・後部10種の3Dパーツ
    - 197カ国制覇特典：ブルーインパルス（T-4機体・6機編隊・白煙スモーク）
-   - マリオカート風スタートカウントダウン ＆ クリア後ウイニングセレモニー（360度周回＋紙吹雪）
+   - スタートカウントダウン（全身ビュー）＆ クリア後ウイニングセレモニー
    ========================================================================== */
 
 (function (global) {
@@ -76,7 +76,7 @@
   let currentQuality = "medium";
   let currentArea = 1;
   let selectedSide = "center";
-  let runningState = "idle"; /* "idle" | "countdown" | "running" | "detour" | "falling" | "ceremony" */
+  let runningState = "idle";
 
   let currentX = 0;
   let targetX = 0;
@@ -120,7 +120,6 @@
   let sparkSystem = null;
   let confettiSystem = null;
 
-  /* プレイヤー機体ルート（トロッコ本体グループ ＋ ブルーインパルス本体グループ） */
   let playerRoot = null;
   let troccoRoot = null;
   let jetRoot = null;
@@ -417,10 +416,10 @@
   }
 
   function setupLights() {
-    ambientLight = new THREE.AmbientLight(0xffffff, 0.58);
+    ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
     scene.add(ambientLight);
 
-    dirLight = new THREE.DirectionalLight(0xfff6e5, 0.92);
+    dirLight = new THREE.DirectionalLight(0xfff6e5, 1.0);
     dirLight.position.set(10, 18, 12);
     scene.add(dirLight);
 
@@ -546,9 +545,6 @@
     });
   }
 
-  /* ----------------------------------------------------------------------
-     ブルーインパルス（T-4練習機風・白＆コバルトブルー・白煙スモーク付き）ビルダー
-     ---------------------------------------------------------------------- */
   function createBlueImpulseJetMesh(withSmoke) {
     const g = new THREE.Group();
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.25 });
@@ -556,7 +552,6 @@
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 });
     const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.8 });
 
-    /* 胴体（白ベース＋ブルーのストリームライン） */
     const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 2.35, 16), whiteMat);
     fuselage.rotation.x = Math.PI / 2;
     fuselage.position.set(0, 0.55, 0.05);
@@ -567,19 +562,16 @@
     blueStripe.position.set(0, 0.56, 0.15);
     g.add(blueStripe);
 
-    /* 機首ノーズコーン（ブルー） */
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 16), blueMat);
     nose.rotation.x = -Math.PI / 2;
     nose.position.set(0, 0.55, -1.5);
     g.add(nose);
 
-    /* キャノピー（操縦席風防） */
     const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), canopyMat);
     canopy.scale.set(0.85, 0.75, 2.4);
     canopy.position.set(0, 0.78, -0.45);
     g.add(canopy);
 
-    /* 主翼（デルタ後退翼・白＋先端ブルー） */
     [-1, 1].forEach(function (dir) {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.05, 0.68), whiteMat);
       wing.position.set(dir * 0.76, 0.54, 0.12);
@@ -592,14 +584,12 @@
       wingTip.rotation.y = -dir * 0.38;
       g.add(wingTip);
 
-      /* 水平尾翼 */
       const hTail = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.04, 0.34), blueMat);
       hTail.position.set(dir * 0.36, 0.54, 1.05);
       hTail.rotation.y = -dir * 0.32;
       g.add(hTail);
     });
 
-    /* 垂直尾翼（白＋青ライン） */
     const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.52), whiteMat);
     vTail.position.set(0, 0.96, 0.96);
     vTail.rotation.x = -0.28;
@@ -610,7 +600,6 @@
     vTailBlue.rotation.x = -0.28;
     g.add(vTailBlue);
 
-    /* ジェットノズル＆白煙スモークトレイル */
     const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.28, 14), nozzleMat);
     nozzle.rotation.x = Math.PI / 2;
     nozzle.position.set(0, 0.55, 1.28);
@@ -632,7 +621,6 @@
     playerRoot = new THREE.Group();
     scene.add(playerRoot);
 
-    /* 1. 標準トロッコ車体グループ */
     troccoRoot = new THREE.Group();
     playerRoot.add(troccoRoot);
 
@@ -689,12 +677,10 @@
     troccoRoot.add(frontGroup);
     troccoRoot.add(backGroup);
 
-    /* 2. ブルーインパルス機体グループ（197カ国制覇特典） */
     jetRoot = createBlueImpulseJetMesh(true);
     jetRoot.visible = false;
     playerRoot.add(jetRoot);
 
-    /* スタート＆セレモニー用 僚機2機（デルタ編隊） */
     wingmanLeft = createBlueImpulseJetMesh(true);
     wingmanLeft.scale.set(0.72, 0.72, 0.72);
     wingmanLeft.position.set(-1.85, 0.35, 1.35);
@@ -912,7 +898,6 @@
       backGroup.add(lamp);
     });
 
-    /* 後部ウイニング・フラッグポール（3D国旗掲揚） */
     if (backId === "flag_pole") {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.65, 10), goldMat);
       pole.position.set(-0.56, 1.68, 0.96);
@@ -1091,7 +1076,6 @@
     }));
     scene.add(sparkSystem);
 
-    /* ウイニングセレモニー用の紙吹雪パーティクル */
     const cPos = new Float32Array(CONFETTI_MAX * 3);
     const cCol = new Float32Array(CONFETTI_MAX * 3);
     confettiVelocities = new Array(CONFETTI_MAX);
@@ -1404,7 +1388,6 @@
     lastTimestamp = now;
     elapsedTotal += dt;
 
-    /* レインボー塗装アニメーション */
     if (activeCustom.tone !== "flag_wrap") {
       if (activeCustom.mainColor === "rainbow" && cartMainMat) {
         cartMainMat.color.setHSL((elapsedTotal * 0.22) % 1, 0.82, 0.52);
@@ -1415,7 +1398,6 @@
       }
     }
 
-    /* パーツ・国旗・スモークアニメーション */
     for (let f = 0; f < frontSpinNodes.length; f++) frontSpinNodes[f].rotation.z += dt * 14.0;
     for (let b = 0; b < backSpinNodes.length; b++) backSpinNodes[b].rotation.y += dt * 8.0;
     for (let r = 0; r < rocketFlames.length; r++) {
@@ -1475,13 +1457,12 @@
       return;
     }
 
-    /* プレイモード */
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
 
     let forwardSpeed = 14.0;
     if (runningState === "idle") forwardSpeed = 6.5;
-    else if (runningState === "countdown") forwardSpeed = 4.0 + countdownProgress * 10.0;
+    else if (runningState === "countdown") forwardSpeed = 2.0 + countdownProgress * 8.0;
     else if (runningState === "detour") forwardSpeed = 18.5;
     else if (runningState === "ceremony") forwardSpeed = 8.0;
     else if (runningState === "falling") forwardSpeed = 5.5;
@@ -1521,7 +1502,7 @@
       shakeX = Math.sin(elapsedTotal * 56) * 0.14;
       shakeY = Math.cos(elapsedTotal * 70) * 0.12;
       currentRoll += Math.sin(elapsedTotal * 24) * 0.05;
-    } else if (!isJet && (runningState === "running" || runningState === "idle")) {
+    } else if (!isJet && (runningState === "running" || runningState === "idle" || runningState === "countdown")) {
       shakeY = Math.sin(elapsedTotal * 26) * 0.015;
     }
 
@@ -1535,39 +1516,41 @@
       }
     }
 
+    const cartZ = runningState === "countdown" ? 1.5 : 3.3;
+
     if (playerRoot) {
-      playerRoot.position.set(currentX + shakeX, cartY + shakeY, 3.3);
+      playerRoot.position.set(currentX + shakeX, cartY + shakeY, cartZ);
       playerRoot.rotation.z = currentRoll * (isJet ? 2.2 : 1.4);
       playerRoot.rotation.y = -lateralVel * 0.035;
       playerRoot.rotation.x = runningState === "falling" && fallTimer >= 0.45 ? -(fallTimer - 0.45) * 1.2 : 0;
     }
 
-    /* カメラ制御：1. スタートカウントダウン（前方クローズアップ→後方回り込み） */
     if (runningState === "countdown") {
-      const startAngle = 0.35;
-      const endAngle = Math.PI - 0.18;
       const t = countdownProgress * countdownProgress * (3 - 2 * countdownProgress);
-      const ang = startAngle + (endAngle - startAngle) * t;
-      const radius = 5.4 + t * 1.2;
-      const camY = 2.0 + t * 1.5;
+      const camOffsetX = 2.6 * (1 - t) + 0.95 * t;
+      const camOffsetY = 2.15 * (1 - t) + 3.55 * t;
+      const camOffsetZ = -4.6 * (1 - t) + 5.9 * t;
 
       camera.position.set(
-        currentX + Math.sin(ang) * radius,
-        camY,
-        3.3 - Math.cos(ang) * radius
+        currentX + camOffsetX,
+        cartY + camOffsetY,
+        cartZ + camOffsetZ
       );
-      camera.lookAt(currentX, cartY + 0.85, 3.3 - t * 4.5);
+      camera.lookAt(
+        currentX,
+        cartY + 0.95,
+        cartZ + (1 - t) * 0.4 - t * 3.5
+      );
     } else if (runningState === "ceremony") {
-      /* 2. クリア後ウイニングセレモニー（トロッコ周囲を360度周回） */
       ceremonyTimer += dt;
       const orbitAng = Math.PI * 0.8 + ceremonyTimer * 1.45;
       const orbitR = 5.6;
       camera.position.set(
         currentX + Math.sin(orbitAng) * orbitR,
         2.65 + Math.sin(ceremonyTimer * 1.8) * 0.35,
-        3.3 - Math.cos(orbitAng) * orbitR
+        cartZ - Math.cos(orbitAng) * orbitR
       );
-      camera.lookAt(currentX, cartY + 0.9, 3.3);
+      camera.lookAt(currentX, cartY + 0.9, cartZ);
 
       if (confettiSystem && confettiSystem.visible) {
         const cAttr = confettiSystem.geometry.attributes.position;
@@ -1584,7 +1567,6 @@
         cAttr.needsUpdate = true;
       }
     } else {
-      /* 3. 通常クイズ走行中（国旗が主役の操作しやすい後方視点） */
       const camY = runningState === "falling" ? Math.max(1.5, 3.55 + (cartY - baseY) * 0.45) : 3.55 + shakeY * 0.4;
       camera.position.set(currentX * 0.78 + 0.95 + shakeX * 0.4, camY, 9.2);
       camera.lookAt(currentX * 0.65, Math.max(-5, cartY + 0.85), -2.0);
