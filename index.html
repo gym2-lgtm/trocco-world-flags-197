@@ -74,7 +74,7 @@
         </div>
       </section>
 
-      <!-- 難易度選択（本戦・逆・エンドレス用） -->
+      <!-- 難易度選択 -->
       <section id="setup-difficulty-block" class="panel-card">
         <h2 class="panel-title">2. 難易度・制限時間</h2>
         <div class="difficulty-grid">
@@ -133,7 +133,7 @@
         <div class="subnav-grid">
           <button type="button" id="btn-open-garage" class="secondary-nav-btn garage-nav-btn">
             <span>トロッコ改造スタジオ</span>
-            <small id="home-garage-sub">塗装24種・パーツ25種・文字ゼッケン</small>
+            <small id="home-garage-sub">国旗掲揚・塗装24種・ブルーインパルス</small>
           </button>
           <button type="button" id="btn-open-exam" class="secondary-nav-btn exam-nav-btn">
             <span>地理マスター検定</span>
@@ -147,11 +147,28 @@
     </div>
   </main>
 
-  <!-- 2. プレイ画面 -->
+  <!-- 2. プレイ画面（カウントダウン / クイズ中 / ウイニングセレモニー） -->
   <section id="screen-play" class="screen play-screen" hidden>
     <div id="detour-flash-overlay" class="detour-flash" hidden></div>
 
-    <div class="play-hud-top">
+    <!-- スタート前カウントダウン表示（3・2・1・出発！） -->
+    <div id="play-countdown-overlay" class="countdown-overlay" hidden>
+      <div class="countdown-badge">
+        <span id="countdown-sub" class="countdown-sub">マイトロッコ 出発スタンバイ！</span>
+        <strong id="countdown-number" class="countdown-number">3</strong>
+      </div>
+    </div>
+
+    <!-- クリア後ウイニングセレモニー表示（360度周回演出） -->
+    <div id="play-ceremony-overlay" class="ceremony-overlay" hidden>
+      <div class="ceremony-banner">
+        <span class="ceremony-tag">WINNING CEREMONY</span>
+        <strong id="ceremony-title" class="ceremony-title">全問制覇クリア！</strong>
+        <span class="ceremony-sub">画面タップで結果レポートへ進む</span>
+      </div>
+    </div>
+
+    <div id="play-hud-top" class="play-hud-top">
       <div class="hud-row">
         <span id="hud-progress" class="hud-badge">第1問 ／ 全10問</span>
         <span id="hud-area" class="hud-badge hud-area">エリア1：鉱山洞窟</span>
@@ -172,7 +189,7 @@
 
     <div id="detour-status-banner" class="detour-banner" hidden></div>
 
-    <div class="play-prompt-card">
+    <div id="play-prompt-card" class="play-prompt-card">
       <p id="prompt-sub" class="prompt-sub">この「国旗」の国名はどっち？</p>
       <div id="prompt-flag-wrap" class="prompt-flag-wrap">
         <img id="prompt-flag-img" class="prompt-flag-img" src="https://flagcdn.com/jp.svg" alt="出題中の国旗" />
@@ -181,7 +198,7 @@
       <p id="prompt-hint" class="prompt-hint" hidden></p>
     </div>
 
-    <div class="play-route-controls">
+    <div id="play-route-controls" class="play-route-controls">
       <button type="button" id="btn-route-left" class="route-btn route-left is-selected">
         <span class="route-dir">ひだりルート（← / A）</span>
         <strong id="route-left-label" class="route-label">ひだり</strong>
@@ -416,7 +433,7 @@
             <h2 class="studio-brand-title">マイトロッコ改造スタジオ</h2>
           </div>
           <div class="studio-stage-meta">
-            <span id="garage-unlock-summary" class="studio-coin-pill">解放パーツ 0 / 0</span>
+            <span id="garage-unlock-summary" class="studio-coin-pill">解放 0 / 0種</span>
             <button type="button" id="btn-studio-exit" class="studio-close-btn">ホームへ</button>
           </div>
         </div>
@@ -426,7 +443,7 @@
         <div id="studio-angle-bar" class="studio-angle-bar" role="tablist" aria-label="改造部位・視点切替">
           <button type="button" class="studio-angle-btn is-active" data-studio-tab="body">
             <span class="angle-code">BODY</span>
-            <span class="angle-jp">塗装</span>
+            <span class="angle-jp">塗装・機体</span>
           </button>
           <button type="button" class="studio-angle-btn" data-studio-tab="front">
             <span class="angle-code">FRONT</span>
@@ -438,7 +455,7 @@
           </button>
           <button type="button" class="studio-angle-btn" data-studio-tab="back">
             <span class="angle-code">BACK</span>
-            <span class="angle-jp">後部</span>
+            <span class="angle-jp">後部・旗</span>
           </button>
           <button type="button" class="studio-angle-btn" data-studio-tab="other">
             <span class="angle-code">PLATE</span>
@@ -454,7 +471,7 @@
 
     <footer class="studio-footer">
       <button type="button" id="btn-studio-reset" class="studio-footer-sub">初期に戻す</button>
-      <div id="studio-status-summary" class="studio-cost-summary">カスタム編集可能</div>
+      <div id="studio-status-summary" class="studio-cost-summary">装着OK</div>
       <button type="button" id="btn-studio-save" class="studio-save-btn">
         <strong>SAVE DATA</strong>
         <span id="studio-save-sub">この改造で決定</span>
