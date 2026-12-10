@@ -1,10 +1,10 @@
 /* ==========================================================================
    sw.js
    トロッコアドベンチャー：ワールドフラッグ197
-   Service Worker（GitHub Pages HTTPS配信＆オフライン動作対応）
+   Service Worker（v2：ネット優先キャッシュ更新＋改造スタジオ対応）
    ========================================================================== */
 
-const CACHE_NAME = "worldflag197-trocco-v1";
+const CACHE_NAME = "worldflag197-trocco-v2";
 
 const CORE_ASSETS = [
   "./",
@@ -20,6 +20,8 @@ const CORE_ASSETS = [
   "./js/report.js",
   "./js/passport.js",
   "./js/share.js",
+  "./js/exam.js",
+  "./js/garage.js",
   "./js/main.js"
 ];
 
@@ -53,7 +55,6 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-
   const isSameOrigin = url.origin === self.location.origin;
   const isExternalAsset =
     url.hostname === "flagcdn.com" ||
@@ -63,25 +64,21 @@ self.addEventListener("fetch", function (event) {
   if (!isSameOrigin && !isExternalAsset) return;
 
   event.respondWith(
-    caches.match(req).then(function (cachedResponse) {
-      const fetchPromise = fetch(req)
-        .then(function (networkResponse) {
-          if (
-            networkResponse &&
-            (networkResponse.status === 200 || networkResponse.type === "opaque")
-          ) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then(function (cache) {
-              cache.put(req, clone);
-            });
-          }
-          return networkResponse;
-        })
-        .catch(function () {
-          return cachedResponse;
-        });
-
-      return cachedResponse || fetchPromise;
-    })
+    fetch(req)
+      .then(function (networkResponse) {
+        if (
+          networkResponse &&
+          (networkResponse.status === 200 || networkResponse.type === "opaque")
+        ) {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then(function (cache) {
+            cache.put(req, clone);
+          });
+        }
+        return networkResponse;
+      })
+      .catch(function () {
+        return caches.match(req);
+      })
   );
 });
