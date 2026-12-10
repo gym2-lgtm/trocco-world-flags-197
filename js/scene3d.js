@@ -1,11 +1,11 @@
 /* ==========================================================================
    js/scene3d.js
-   トロッコアドベンチャー：ワールドフラッグ197（v2）
-   - 単色14種・グラデーション6種・キラキラ＆特殊4種の塗装エンジン
-   - 正面8種・車輪8種・後部9種の3Dパーツ＆回転・ジェット炎アニメーション
-   - 日本語4文字対応ゼッケン＆3種プレート
-   - 走行中の全身カメラ ＆ コンボ・エリア切替時の前方回り込みダイナミックカメラ
-   - 3Dトロッコ改造スタジオ（白ショールーム360度プレビュー）
+   トロッコアドベンチャー：ワールドフラッグ197（v3）
+   - 単色14種・グラデーション6種・キラキラ4種 ＋ 推し国旗車体ラッピング
+   - 後部フラッグポール（風になびく3D国旗）
+   - 正面8種・車輪8種・後部10種の3Dパーツ
+   - 197カ国制覇特典：ブルーインパルス（T-4機体・6機編隊・白煙スモーク）
+   - マリオカート風スタートカウントダウン ＆ クリア後ウイニングセレモニー（360度周回＋紙吹雪）
    ========================================================================== */
 
 (function (global) {
@@ -58,7 +58,7 @@
     body: { yaw: 0.72, pitch: 0.28, zoom: 1.05 },
     front: { yaw: 0.16, pitch: 0.18, zoom: 0.96 },
     side: { yaw: Math.PI * 0.5, pitch: 0.14, zoom: 1.04 },
-    back: { yaw: Math.PI - 0.22, pitch: 0.24, zoom: 1.0 },
+    back: { yaw: Math.PI - 0.26, pitch: 0.24, zoom: 1.02 },
     other: { yaw: Math.PI * 0.44, pitch: 0.18, zoom: 0.98 }
   };
 
@@ -72,22 +72,19 @@
   let lastTimestamp = 0;
   let elapsedTotal = 0;
 
-  let currentMode = "play"; /* "play" | "studio" */
+  let currentMode = "play";
   let currentQuality = "medium";
   let currentArea = 1;
   let selectedSide = "center";
-  let runningState = "idle";
+  let runningState = "idle"; /* "idle" | "countdown" | "running" | "detour" | "falling" | "ceremony" */
 
   let currentX = 0;
   let targetX = 0;
   let currentRoll = 0;
   let fallTimer = 0;
+  let countdownProgress = 0;
+  let ceremonyTimer = 0;
 
-  /* 走行カメラ：全身基本アングル ＋ 前方回り込み演出タイマー */
-  let frontShowcaseTimer = 0;
-  let frontShowcaseDuration = 2.5;
-
-  /* スタジオカメラ状態 */
   let studioYaw = STUDIO_PRESETS.body.yaw;
   let studioPitch = STUDIO_PRESETS.body.pitch;
   let studioZoom = STUDIO_PRESETS.body.zoom;
@@ -96,13 +93,16 @@
   let targetStudioZoom = STUDIO_PRESETS.body.zoom;
 
   let activeCustom = {
+    vehicle: "trocco",
+    soundTheme: "trocco",
     tone: "one",
     mainColor: "red",
     subColor: "ivory",
+    flagCode: "jp",
     finish: "matte",
     wheel: "steel",
     front: "single",
-    back: "none",
+    back: "flag_pole",
     number: "01",
     plateStyle: "white"
   };
@@ -118,8 +118,16 @@
   let starField = null;
   let lavaPlane = null;
   let sparkSystem = null;
+  let confettiSystem = null;
 
-  let cartRoot = null;
+  /* プレイヤー機体ルート（トロッコ本体グループ ＋ ブルーインパルス本体グループ） */
+  let playerRoot = null;
+  let troccoRoot = null;
+  let jetRoot = null;
+  let wingmanLeft = null;
+  let wingmanRight = null;
+  let jetSmokeTrails = [];
+
   let cartMainMat = null;
   let cartSubMat = null;
   let wheelGroup = null;
@@ -129,6 +137,8 @@
   let backGroup = null;
   let backSpinNodes = [];
   let rocketFlames = [];
+  let backFlagMesh = null;
+  let backFlagBasePos = null;
   let plateMeshLeft = null;
   let plateMeshRight = null;
   let plateTexture = null;
@@ -138,10 +148,15 @@
   const TRACK_SEGMENT_LEN = 4.0;
   const TRACK_SEGMENT_COUNT = 22;
   const SPARK_MAX = 80;
+  const CONFETTI_MAX = 110;
   let sparkVelocities = [];
   let sparkAges = [];
+  let confettiVelocities = [];
   const pbrCache = {};
   const paintTexCache = {};
+  const flagTexCache = {};
+  const texLoader = typeof THREE !== "undefined" ? new THREE.TextureLoader() : null;
+  if (texLoader) texLoader.setCrossOrigin("anonymous");
 
   function toCssHex(num) {
     return "#" + Number(num || 0).toString(16).padStart(6, "0");
@@ -263,6 +278,25 @@
     return tex;
   }
 
+  function loadCountryFlagTexture(code, onLoaded) {
+    const clean = String(code || "jp").toLowerCase();
+    if (flagTexCache[clean]) {
+      if (typeof onLoaded === "function") onLoaded(flagTexCache[clean]);
+      return;
+    }
+    if (!texLoader) return;
+    texLoader.load(
+      "https://flagcdn.com/w320/" + clean + ".png",
+      function (tex) {
+        tex.encoding = THREE.sRGBEncoding;
+        flagTexCache[clean] = tex;
+        if (typeof onLoaded === "function") onLoaded(tex);
+      },
+      undefined,
+      function () {}
+    );
+  }
+
   function createShadowDiscTexture() {
     const c = document.createElement("canvas");
     c.width = 256;
@@ -359,8 +393,8 @@
       setupLights();
       buildPlayWorld();
       buildStudioFloor();
-      buildDetailedTrocco();
-      buildSparkParticles();
+      buildPlayerVehicles();
+      buildSparkAndConfetti();
 
       setQuality(currentQuality);
       setMode("play");
@@ -512,9 +546,95 @@
     });
   }
 
-  function buildDetailedTrocco() {
-    cartRoot = new THREE.Group();
-    scene.add(cartRoot);
+  /* ----------------------------------------------------------------------
+     ブルーインパルス（T-4練習機風・白＆コバルトブルー・白煙スモーク付き）ビルダー
+     ---------------------------------------------------------------------- */
+  function createBlueImpulseJetMesh(withSmoke) {
+    const g = new THREE.Group();
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.25 });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.24, metalness: 0.35 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 });
+    const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.8 });
+
+    /* 胴体（白ベース＋ブルーのストリームライン） */
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 2.35, 16), whiteMat);
+    fuselage.rotation.x = Math.PI / 2;
+    fuselage.position.set(0, 0.55, 0.05);
+    g.add(fuselage);
+
+    const blueStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.268, 1.45, 16), blueMat);
+    blueStripe.rotation.x = Math.PI / 2;
+    blueStripe.position.set(0, 0.56, 0.15);
+    g.add(blueStripe);
+
+    /* 機首ノーズコーン（ブルー） */
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 16), blueMat);
+    nose.rotation.x = -Math.PI / 2;
+    nose.position.set(0, 0.55, -1.5);
+    g.add(nose);
+
+    /* キャノピー（操縦席風防） */
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), canopyMat);
+    canopy.scale.set(0.85, 0.75, 2.4);
+    canopy.position.set(0, 0.78, -0.45);
+    g.add(canopy);
+
+    /* 主翼（デルタ後退翼・白＋先端ブルー） */
+    [-1, 1].forEach(function (dir) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.05, 0.68), whiteMat);
+      wing.position.set(dir * 0.76, 0.54, 0.12);
+      wing.rotation.y = -dir * 0.38;
+      wing.rotation.z = -dir * 0.05;
+      g.add(wing);
+
+      const wingTip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.52), blueMat);
+      wingTip.position.set(dir * 1.38, 0.51, 0.34);
+      wingTip.rotation.y = -dir * 0.38;
+      g.add(wingTip);
+
+      /* 水平尾翼 */
+      const hTail = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.04, 0.34), blueMat);
+      hTail.position.set(dir * 0.36, 0.54, 1.05);
+      hTail.rotation.y = -dir * 0.32;
+      g.add(hTail);
+    });
+
+    /* 垂直尾翼（白＋青ライン） */
+    const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.52), whiteMat);
+    vTail.position.set(0, 0.96, 0.96);
+    vTail.rotation.x = -0.28;
+    g.add(vTail);
+
+    const vTailBlue = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.24, 0.44), blueMat);
+    vTailBlue.position.set(0, 1.12, 1.02);
+    vTailBlue.rotation.x = -0.28;
+    g.add(vTailBlue);
+
+    /* ジェットノズル＆白煙スモークトレイル */
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.28, 14), nozzleMat);
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(0, 0.55, 1.28);
+    g.add(nozzle);
+
+    if (withSmoke) {
+      const smokeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
+      const smoke = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.34, 3.2, 12), smokeMat);
+      smoke.rotation.x = Math.PI / 2;
+      smoke.position.set(0, 0.55, 2.95);
+      g.add(smoke);
+      jetSmokeTrails.push(smoke);
+    }
+
+    return g;
+  }
+
+  function buildPlayerVehicles() {
+    playerRoot = new THREE.Group();
+    scene.add(playerRoot);
+
+    /* 1. 標準トロッコ車体グループ */
+    troccoRoot = new THREE.Group();
+    playerRoot.add(troccoRoot);
 
     cartMainMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.84, metalness: 0.08 });
     cartSubMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.84, metalness: 0.08 });
@@ -524,29 +644,29 @@
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.22, 2.25), chassisMat);
     chassis.position.set(0, 0.42, 0);
-    cartRoot.add(chassis);
+    troccoRoot.add(chassis);
 
     const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.46, 2.12), cartMainMat);
     lowerBody.position.set(0, 0.74, 0);
-    cartRoot.add(lowerBody);
+    troccoRoot.add(lowerBody);
 
     const upperBand = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.26, 2.2), cartSubMat);
     upperBand.position.set(0, 1.08, 0);
-    cartRoot.add(upperBand);
+    troccoRoot.add(upperBand);
 
     const cabinHole = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.16, 1.84), innerMat);
     cabinHole.position.set(0, 1.15, 0);
-    cartRoot.add(cabinHole);
+    troccoRoot.add(cabinHole);
 
     const seat = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.24, 0.52), seatMat);
     seat.position.set(0, 1.08, 0.42);
-    cartRoot.add(seat);
+    troccoRoot.add(seat);
 
     const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.58 });
     const windShield = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.34, 0.06), glassMat);
     windShield.position.set(0, 1.32, -0.82);
     windShield.rotation.x = 0.35;
-    cartRoot.add(windShield);
+    troccoRoot.add(windShield);
 
     plateTexture = createNumberPlateTexture("01", "white");
     const plateMat = new THREE.MeshBasicMaterial({ map: plateTexture });
@@ -555,19 +675,37 @@
     plateMeshRight = new THREE.Mesh(plateGeo, plateMat);
     plateMeshRight.position.set(0.755, 0.74, 0);
     plateMeshRight.rotation.y = Math.PI / 2;
-    cartRoot.add(plateMeshRight);
+    troccoRoot.add(plateMeshRight);
 
     plateMeshLeft = new THREE.Mesh(plateGeo, plateMat);
     plateMeshLeft.position.set(-0.755, 0.74, 0);
     plateMeshLeft.rotation.y = -Math.PI / 2;
-    cartRoot.add(plateMeshLeft);
+    troccoRoot.add(plateMeshLeft);
 
     wheelGroup = new THREE.Group();
     frontGroup = new THREE.Group();
     backGroup = new THREE.Group();
-    cartRoot.add(wheelGroup);
-    cartRoot.add(frontGroup);
-    cartRoot.add(backGroup);
+    troccoRoot.add(wheelGroup);
+    troccoRoot.add(frontGroup);
+    troccoRoot.add(backGroup);
+
+    /* 2. ブルーインパルス機体グループ（197カ国制覇特典） */
+    jetRoot = createBlueImpulseJetMesh(true);
+    jetRoot.visible = false;
+    playerRoot.add(jetRoot);
+
+    /* スタート＆セレモニー用 僚機2機（デルタ編隊） */
+    wingmanLeft = createBlueImpulseJetMesh(true);
+    wingmanLeft.scale.set(0.72, 0.72, 0.72);
+    wingmanLeft.position.set(-1.85, 0.35, 1.35);
+    wingmanLeft.visible = false;
+    playerRoot.add(wingmanLeft);
+
+    wingmanRight = createBlueImpulseJetMesh(true);
+    wingmanRight.scale.set(0.72, 0.72, 0.72);
+    wingmanRight.position.set(1.85, 0.35, 1.35);
+    wingmanRight.visible = false;
+    playerRoot.add(wingmanRight);
   }
 
   function clearGroup(group) {
@@ -756,10 +894,12 @@
     }
   }
 
-  function rebuildBackParts(backId) {
+  function rebuildBackParts(backId, flagCode) {
     clearGroup(backGroup);
     backSpinNodes = [];
     rocketFlames = [];
+    backFlagMesh = null;
+    backFlagBasePos = null;
 
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.8 });
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.9 });
@@ -771,6 +911,37 @@
       lamp.position.set(tx, 0.84, 1.08);
       backGroup.add(lamp);
     });
+
+    /* 後部ウイニング・フラッグポール（3D国旗掲揚） */
+    if (backId === "flag_pole") {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.65, 10), goldMat);
+      pole.position.set(-0.56, 1.68, 0.96);
+      pole.rotation.x = -0.22;
+      backGroup.add(pole);
+
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), goldMat);
+      finial.position.set(-0.56, 2.5, 0.78);
+      backGroup.add(finial);
+
+      const flagGeo = new THREE.PlaneGeometry(1.18, 0.78, 14, 8);
+      backFlagBasePos = Float32Array.from(flagGeo.attributes.position.array);
+      const flagMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.65,
+        metalness: 0.05,
+        side: THREE.DoubleSide
+      });
+      backFlagMesh = new THREE.Mesh(flagGeo, flagMat);
+      backFlagMesh.position.set(0.05, 2.08, 0.88);
+      backGroup.add(backFlagMesh);
+
+      loadCountryFlagTexture(flagCode || "jp", function (tex) {
+        if (backFlagMesh && backFlagMesh.material) {
+          backFlagMesh.material.map = tex;
+          backFlagMesh.material.needsUpdate = true;
+        }
+      });
+    }
 
     const addWing = backId === "wing" || backId === "full_aero" || backId === "double_gt";
     const addDoubleWing = backId === "double_gt";
@@ -895,7 +1066,7 @@
     }
   }
 
-  function buildSparkParticles() {
+  function buildSparkAndConfetti() {
     const positions = new Float32Array(SPARK_MAX * 3);
     sparkVelocities = new Array(SPARK_MAX);
     sparkAges = new Array(SPARK_MAX);
@@ -910,7 +1081,6 @@
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-
     sparkSystem = new THREE.Points(geo, new THREE.PointsMaterial({
       color: 0xffd54f,
       size: 0.18,
@@ -920,6 +1090,40 @@
       depthWrite: false
     }));
     scene.add(sparkSystem);
+
+    /* ウイニングセレモニー用の紙吹雪パーティクル */
+    const cPos = new Float32Array(CONFETTI_MAX * 3);
+    const cCol = new Float32Array(CONFETTI_MAX * 3);
+    confettiVelocities = new Array(CONFETTI_MAX);
+    const palette = [
+      new THREE.Color(0xfacc15),
+      new THREE.Color(0x38bdf8),
+      new THREE.Color(0xf43f5e),
+      new THREE.Color(0x4ade80),
+      new THREE.Color(0xffffff)
+    ];
+
+    for (let c = 0; c < CONFETTI_MAX; c++) {
+      cPos[c * 3] = (Math.random() - 0.5) * 8;
+      cPos[c * 3 + 1] = 1.0 + Math.random() * 5.5;
+      cPos[c * 3 + 2] = 3.3 + (Math.random() - 0.5) * 8;
+      const col = palette[c % palette.length];
+      cCol[c * 3] = col.r;
+      cCol[c * 3 + 1] = col.g;
+      cCol[c * 3 + 2] = col.b;
+      confettiVelocities[c] = { vy: -1.2 - Math.random() * 1.4 };
+    }
+    const cGeo = new THREE.BufferGeometry();
+    cGeo.setAttribute("position", new THREE.BufferAttribute(cPos, 3));
+    cGeo.setAttribute("color", new THREE.BufferAttribute(cCol, 3));
+    confettiSystem = new THREE.Points(cGeo, new THREE.PointsMaterial({
+      size: 0.22,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.95
+    }));
+    confettiSystem.visible = false;
+    scene.add(confettiSystem);
   }
 
   function applyPaintToMaterial(mat, colorId, fp) {
@@ -946,16 +1150,36 @@
     if (!cfg) return;
     activeCustom = Object.assign({}, activeCustom, cfg);
 
-    const fp = FINISH_PRESETS[activeCustom.finish] || FINISH_PRESETS.matte;
-    const isTwo = activeCustom.tone === "two";
-    const subId = isTwo ? activeCustom.subColor : activeCustom.mainColor;
+    const isJet = activeCustom.vehicle === "blue_impulse";
+    if (troccoRoot) troccoRoot.visible = !isJet;
+    if (jetRoot) jetRoot.visible = isJet;
 
-    applyPaintToMaterial(cartMainMat, activeCustom.mainColor, fp);
-    applyPaintToMaterial(cartSubMat, subId, fp);
+    const showWingmen = isJet && (currentMode === "studio" || runningState === "countdown" || runningState === "ceremony");
+    if (wingmanLeft) wingmanLeft.visible = showWingmen;
+    if (wingmanRight) wingmanRight.visible = showWingmen;
+
+    const fp = FINISH_PRESETS[activeCustom.finish] || FINISH_PRESETS.matte;
+    if (activeCustom.tone === "flag_wrap") {
+      loadCountryFlagTexture(activeCustom.flagCode || "jp", function (tex) {
+        [cartMainMat, cartSubMat].forEach(function (m) {
+          if (!m) return;
+          m.map = tex;
+          m.color.setHex(0xffffff);
+          m.roughness = fp.roughness;
+          m.metalness = fp.metalness;
+          m.needsUpdate = true;
+        });
+      });
+    } else {
+      const isTwo = activeCustom.tone === "two";
+      const subId = isTwo ? activeCustom.subColor : activeCustom.mainColor;
+      applyPaintToMaterial(cartMainMat, activeCustom.mainColor, fp);
+      applyPaintToMaterial(cartSubMat, subId, fp);
+    }
 
     if (wheelGroup) rebuildWheels(activeCustom.wheel);
     if (frontGroup) rebuildFrontParts(activeCustom.front);
-    if (backGroup) rebuildBackParts(activeCustom.back);
+    if (backGroup) rebuildBackParts(activeCustom.back, activeCustom.flagCode || "jp");
 
     const numText = String(activeCustom.number || "").trim();
     const showPlate = Boolean(numText);
@@ -979,13 +1203,13 @@
     if (!rect || rect.width < 40 || rect.height < 40) {
       return isMobile
         ? { x: 0, y: Math.round(h * 0.57), w: w, h: Math.round(h * 0.35) }
-        : { x: Math.min(360, Math.round(w * 0.42)), y: 60, w: Math.max(200, w - 360), h: Math.max(200, h - 120) };
+        : { x: Math.min(368, Math.round(w * 0.44)), y: 60, w: Math.max(200, w - 368), h: Math.max(200, h - 120) };
     }
 
     const topPad = isMobile ? 46 : 64;
     const bottomPad = isMobile ? 48 : 34;
     const leftPad = isMobile ? 6 : 16;
-    const rightPad = isMobile ? 6 : 82;
+    const rightPad = isMobile ? 6 : 84;
 
     const areaLeft = rect.left + leftPad;
     const areaTop = rect.top + topPad;
@@ -1011,6 +1235,11 @@
     if (headlampLight) headlampLight.visible = !isStudio;
     if (areaAccentLight) areaAccentLight.visible = !isStudio;
     if (sparkSystem) sparkSystem.visible = !isStudio;
+    if (confettiSystem) confettiSystem.visible = false;
+
+    const isJet = activeCustom.vehicle === "blue_impulse";
+    if (wingmanLeft) wingmanLeft.visible = isJet && isStudio;
+    if (wingmanRight) wingmanRight.visible = isJet && isStudio;
 
     if (isStudio) {
       camera.fov = 40;
@@ -1020,9 +1249,9 @@
       if (dirLight) { dirLight.color.setHex(0xffffff); dirLight.intensity = 0.9; }
       if (studioFillLight) { studioFillLight.color.setHex(0xe0f2fe); studioFillLight.intensity = 0.38; }
       if (renderer) renderer.toneMappingExposure = 0.98;
-      if (cartRoot) {
-        cartRoot.position.set(0, 0, 0);
-        cartRoot.rotation.set(0, 0, 0);
+      if (playerRoot) {
+        playerRoot.position.set(0, 0, 0);
+        playerRoot.rotation.set(0, 0, 0);
       }
       setStudioAngle("body", true);
     } else {
@@ -1055,10 +1284,8 @@
     targetStudioPitch = Math.max(0.06, Math.min(1.02, targetStudioPitch + deltaY * 0.008));
   }
 
-  function triggerFrontShowcase(durationSec) {
-    if (currentMode !== "play" || !webglAvailable) return;
-    frontShowcaseDuration = durationSec || 2.5;
-    frontShowcaseTimer = frontShowcaseDuration;
+  function setCountdownProgress(ratio) {
+    countdownProgress = Math.max(0, Math.min(1, Number(ratio) || 0));
   }
 
   function triggerSparkBurst(side) {
@@ -1108,9 +1335,7 @@
     });
   }
 
-  function setQuestionVisuals() {
-    /* 下部ボタンに国名・国旗を表示するため、奥の3D看板は使用しない */
-  }
+  function setQuestionVisuals() {}
 
   function setSelectedSide(side, withSpark) {
     const nextSide = side === "right" ? "right" : side === "left" ? "left" : "center";
@@ -1127,23 +1352,37 @@
     runningState = nextState || "running";
     if (runningState === "falling") {
       fallTimer = 0;
-      frontShowcaseTimer = 0;
+    } else if (runningState === "ceremony") {
+      ceremonyTimer = 0;
+      if (confettiSystem) confettiSystem.visible = true;
+    } else if (confettiSystem) {
+      confettiSystem.visible = false;
     }
+
+    const showWingmen =
+      activeCustom.vehicle === "blue_impulse" &&
+      (runningState === "countdown" || runningState === "ceremony");
+    if (wingmanLeft) wingmanLeft.visible = showWingmen;
+    if (wingmanRight) wingmanRight.visible = showWingmen;
   }
 
   function resetPosition() {
     runningState = "running";
     fallTimer = 0;
-    frontShowcaseTimer = 0;
+    ceremonyTimer = 0;
+    countdownProgress = 0;
     currentX = selectedSide === "right" ? 1.35 : selectedSide === "left" ? -1.35 : 0;
     targetX = currentX;
     currentRoll = 0;
-    if (cartRoot) {
-      cartRoot.position.set(currentX, 0.24, 3.3);
-      cartRoot.rotation.set(0, 0, 0);
+    if (confettiSystem) confettiSystem.visible = false;
+    if (wingmanLeft) wingmanLeft.visible = false;
+    if (wingmanRight) wingmanRight.visible = false;
+    if (playerRoot) {
+      playerRoot.position.set(currentX, 0.24, 3.3);
+      playerRoot.rotation.set(0, 0, 0);
     }
     if (camera && currentMode === "play") {
-      camera.position.set(currentX * 0.8 + 0.95, 3.65, 9.5);
+      camera.position.set(currentX * 0.8 + 0.95, 3.55, 9.2);
       camera.lookAt(currentX * 0.65, 1.05, -2.0);
     }
   }
@@ -1165,23 +1404,38 @@
     lastTimestamp = now;
     elapsedTotal += dt;
 
-    if (activeCustom.mainColor === "rainbow" && cartMainMat) {
-      cartMainMat.color.setHSL((elapsedTotal * 0.22) % 1, 0.82, 0.52);
-    }
-    const subId = activeCustom.tone === "two" ? activeCustom.subColor : activeCustom.mainColor;
-    if (subId === "rainbow" && cartSubMat) {
-      cartSubMat.color.setHSL(((elapsedTotal * 0.22) + 0.33) % 1, 0.82, 0.52);
+    /* レインボー塗装アニメーション */
+    if (activeCustom.tone !== "flag_wrap") {
+      if (activeCustom.mainColor === "rainbow" && cartMainMat) {
+        cartMainMat.color.setHSL((elapsedTotal * 0.22) % 1, 0.82, 0.52);
+      }
+      const subId = activeCustom.tone === "two" ? activeCustom.subColor : activeCustom.mainColor;
+      if (subId === "rainbow" && cartSubMat) {
+        cartSubMat.color.setHSL(((elapsedTotal * 0.22) + 0.33) % 1, 0.82, 0.52);
+      }
     }
 
-    for (let f = 0; f < frontSpinNodes.length; f++) {
-      frontSpinNodes[f].rotation.z += dt * 14.0;
-    }
-    for (let b = 0; b < backSpinNodes.length; b++) {
-      backSpinNodes[b].rotation.y += dt * 8.0;
-    }
+    /* パーツ・国旗・スモークアニメーション */
+    for (let f = 0; f < frontSpinNodes.length; f++) frontSpinNodes[f].rotation.z += dt * 14.0;
+    for (let b = 0; b < backSpinNodes.length; b++) backSpinNodes[b].rotation.y += dt * 8.0;
     for (let r = 0; r < rocketFlames.length; r++) {
       const sc = 0.85 + Math.sin(elapsedTotal * 45 + r) * 0.28;
       rocketFlames[r].scale.set(1, sc, 1);
+    }
+    for (let s = 0; s < jetSmokeTrails.length; s++) {
+      const sm = 0.9 + Math.sin(elapsedTotal * 32 + s) * 0.16;
+      jetSmokeTrails[s].scale.set(sm, 1, sm);
+    }
+
+    if (backFlagMesh && backFlagMesh.visible && backFlagBasePos) {
+      const posAttr = backFlagMesh.geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const bx = backFlagBasePos[i];
+        const pinFactor = Math.max(0, (bx + 0.59) / 1.18);
+        arr[i + 2] = Math.sin(bx * 5.0 - elapsedTotal * 8.5) * 0.11 * pinFactor;
+      }
+      posAttr.needsUpdate = true;
     }
 
     const w = global.innerWidth;
@@ -1221,13 +1475,15 @@
       return;
     }
 
-    /* プレイモード（全身基本カメラ ＋ 前方回り込みダイナミックカメラ） */
+    /* プレイモード */
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
 
     let forwardSpeed = 14.0;
     if (runningState === "idle") forwardSpeed = 6.5;
+    else if (runningState === "countdown") forwardSpeed = 4.0 + countdownProgress * 10.0;
     else if (runningState === "detour") forwardSpeed = 18.5;
+    else if (runningState === "ceremony") forwardSpeed = 8.0;
     else if (runningState === "falling") forwardSpeed = 5.5;
 
     const moveDz = forwardSpeed * dt;
@@ -1253,69 +1509,85 @@
     const prevX = currentX;
     currentX += (targetX - currentX) * Math.min(1, dt * 10.5);
     const lateralVel = (currentX - prevX) / dt;
-    currentRoll += (-lateralVel * 0.055 - currentRoll) * Math.min(1, dt * 10.0);
+    currentRoll += (-lateralVel * 0.065 - currentRoll) * Math.min(1, dt * 10.0);
 
-    let cartY = 0.24;
+    const isJet = activeCustom.vehicle === "blue_impulse";
+    let baseY = isJet ? 0.62 + Math.sin(elapsedTotal * 3.5) * 0.09 : 0.24;
+    let cartY = baseY;
     let shakeX = 0;
     let shakeY = 0;
+
     if (runningState === "detour") {
       shakeX = Math.sin(elapsedTotal * 56) * 0.14;
       shakeY = Math.cos(elapsedTotal * 70) * 0.12;
       currentRoll += Math.sin(elapsedTotal * 24) * 0.05;
-    } else if (runningState === "running" || runningState === "idle") {
+    } else if (!isJet && (runningState === "running" || runningState === "idle")) {
       shakeY = Math.sin(elapsedTotal * 26) * 0.015;
     }
 
     if (runningState === "falling") {
       fallTimer += dt;
       if (fallTimer < 0.45) {
-        cartY = 0.24 + Math.sin((fallTimer / 0.45) * Math.PI) * 0.5;
+        cartY = baseY + Math.sin((fallTimer / 0.45) * Math.PI) * 0.5;
       } else {
         const dropT = fallTimer - 0.45;
-        cartY = 0.24 - dropT * dropT * 15.0;
+        cartY = baseY - dropT * dropT * 15.0;
       }
     }
 
-    if (cartRoot) {
-      cartRoot.position.set(currentX + shakeX, cartY + shakeY, 3.3);
-      cartRoot.rotation.z = currentRoll * 1.4;
-      cartRoot.rotation.y = -lateralVel * 0.035;
-      cartRoot.rotation.x = runningState === "falling" && fallTimer >= 0.45 ? -(fallTimer - 0.45) * 1.2 : 0;
+    if (playerRoot) {
+      playerRoot.position.set(currentX + shakeX, cartY + shakeY, 3.3);
+      playerRoot.rotation.z = currentRoll * (isJet ? 2.2 : 1.4);
+      playerRoot.rotation.y = -lateralVel * 0.035;
+      playerRoot.rotation.x = runningState === "falling" && fallTimer >= 0.45 ? -(fallTimer - 0.45) * 1.2 : 0;
     }
 
-    const baseCamX = currentX * 0.78 + 0.95 + shakeX * 0.4;
-    const baseCamY = runningState === "falling" ? Math.max(1.5, 3.65 + (cartY - 0.24) * 0.45) : 3.65 + shakeY * 0.4;
-    const baseCamZ = 9.5;
-    const baseLookX = currentX * 0.65;
-    const baseLookY = Math.max(-5, cartY + 0.85);
-    const baseLookZ = -2.0;
-
-    if (frontShowcaseTimer > 0 && runningState === "running") {
-      frontShowcaseTimer = Math.max(0, frontShowcaseTimer - dt);
-      const u = 1 - frontShowcaseTimer / frontShowcaseDuration;
-      let blend = 1;
-      if (u < 0.22) blend = u / 0.22;
-      else if (u > 0.72) blend = (1 - u) / 0.28;
-      blend = blend * blend * (3 - 2 * blend);
-
-      const frontSideSign = currentX >= 0 ? -1 : 1;
-      const frontCamX = currentX + frontSideSign * 2.45;
-      const frontCamY = cartY + 2.35;
-      const frontCamZ = -1.65;
+    /* カメラ制御：1. スタートカウントダウン（前方クローズアップ→後方回り込み） */
+    if (runningState === "countdown") {
+      const startAngle = 0.35;
+      const endAngle = Math.PI - 0.18;
+      const t = countdownProgress * countdownProgress * (3 - 2 * countdownProgress);
+      const ang = startAngle + (endAngle - startAngle) * t;
+      const radius = 5.4 + t * 1.2;
+      const camY = 2.0 + t * 1.5;
 
       camera.position.set(
-        baseCamX + (frontCamX - baseCamX) * blend,
-        baseCamY + (frontCamY - baseCamY) * blend,
-        baseCamZ + (frontCamZ - baseCamZ) * blend
+        currentX + Math.sin(ang) * radius,
+        camY,
+        3.3 - Math.cos(ang) * radius
       );
-      camera.lookAt(
-        baseLookX + (currentX - baseLookX) * blend,
-        baseLookY + (cartY + 0.85 - baseLookY) * blend,
-        baseLookZ + (3.3 - baseLookZ) * blend
+      camera.lookAt(currentX, cartY + 0.85, 3.3 - t * 4.5);
+    } else if (runningState === "ceremony") {
+      /* 2. クリア後ウイニングセレモニー（トロッコ周囲を360度周回） */
+      ceremonyTimer += dt;
+      const orbitAng = Math.PI * 0.8 + ceremonyTimer * 1.45;
+      const orbitR = 5.6;
+      camera.position.set(
+        currentX + Math.sin(orbitAng) * orbitR,
+        2.65 + Math.sin(ceremonyTimer * 1.8) * 0.35,
+        3.3 - Math.cos(orbitAng) * orbitR
       );
+      camera.lookAt(currentX, cartY + 0.9, 3.3);
+
+      if (confettiSystem && confettiSystem.visible) {
+        const cAttr = confettiSystem.geometry.attributes.position;
+        for (let c = 0; c < CONFETTI_MAX; c++) {
+          let ny = cAttr.getY(c) + confettiVelocities[c].vy * dt;
+          if (ny < 0.2) ny = 6.5;
+          cAttr.setXYZ(
+            c,
+            cAttr.getX(c) + Math.sin(elapsedTotal * 3 + c) * 0.5 * dt,
+            ny,
+            cAttr.getZ(c) + Math.cos(elapsedTotal * 2.5 + c) * 0.5 * dt
+          );
+        }
+        cAttr.needsUpdate = true;
+      }
     } else {
-      camera.position.set(baseCamX, baseCamY, baseCamZ);
-      camera.lookAt(baseLookX, baseLookY, baseLookZ);
+      /* 3. 通常クイズ走行中（国旗が主役の操作しやすい後方視点） */
+      const camY = runningState === "falling" ? Math.max(1.5, 3.55 + (cartY - baseY) * 0.45) : 3.55 + shakeY * 0.4;
+      camera.position.set(currentX * 0.78 + 0.95 + shakeX * 0.4, camY, 9.2);
+      camera.lookAt(currentX * 0.65, Math.max(-5, cartY + 0.85), -2.0);
     }
 
     if (headlampLight) {
@@ -1348,13 +1620,13 @@
     setMode: setMode,
     setStudioAngle: setStudioAngle,
     rotateStudio: rotateStudio,
+    setCountdownProgress: setCountdownProgress,
     setQuality: setQuality,
     setArea: setArea,
     setQuestionVisuals: setQuestionVisuals,
     setSelectedSide: setSelectedSide,
     setRunningState: setRunningState,
     triggerSparkBurst: triggerSparkBurst,
-    triggerFrontShowcase: triggerFrontShowcase,
     applyCustomization: applyCustomization,
     resetPosition: resetPosition,
     isWebGLAvailable: function () { return webglAvailable; }
