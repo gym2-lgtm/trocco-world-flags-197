@@ -131,6 +131,10 @@
       <div class="title-cta-stack">
         <button type="button" id="btn-start-game" class="primary-launch-btn">トロッコ出発！</button>
         <div class="subnav-grid">
+          <button type="button" id="btn-open-garage" class="secondary-nav-btn garage-nav-btn">
+            <span>トロッコ改造スタジオ</span>
+            <small id="home-garage-sub">塗装24種・パーツ25種・文字ゼッケン</small>
+          </button>
           <button type="button" id="btn-open-exam" class="secondary-nav-btn exam-nav-btn">
             <span>地理マスター検定</span>
             <small id="home-exam-sub">5級〜五段に挑戦</small>
@@ -371,6 +375,14 @@
             <span>スマートフォンの傾き操作（ジャイロ）を有効にする</span>
           </label>
         </div>
+
+        <div class="settings-block">
+          <h3>保護者用：学習データの引き継ぎ・バックアップ復元</h3>
+          <p class="summary-caption" style="font-size:14px;margin-bottom:10px;">
+            機種変更やiPadホーム画面アイコン再追加の前にデータを書き出して、あとから復元できます（暗証番号：1192296）。
+          </p>
+          <button type="button" id="btn-open-parent-backup" class="pill-btn">保護者用データ引き継ぎ画面をひらく</button>
+        </div>
       </div>
     </div>
   </section>
@@ -392,6 +404,62 @@
       <div id="exam-rank-list" class="exam-rank-grid"></div>
       <div id="exam-stage-area" hidden></div>
     </div>
+  </section>
+
+  <!-- 8. 3Dトロッコ改造スタジオ画面 -->
+  <section id="screen-garage" class="screen studio-screen" hidden>
+    <div class="studio-body">
+      <div id="studio-viewport" class="studio-viewport">
+        <div class="studio-stage-header">
+          <div class="studio-brand-wrap">
+            <span class="studio-brand-sub">WORLD FLAG 197 CUSTOMIZER</span>
+            <h2 class="studio-brand-title">マイトロッコ改造スタジオ</h2>
+          </div>
+          <div class="studio-stage-meta">
+            <span id="garage-unlock-summary" class="studio-coin-pill">解放パーツ 0 / 0</span>
+            <button type="button" id="btn-studio-exit" class="studio-close-btn">ホームへ</button>
+          </div>
+        </div>
+
+        <div class="studio-drag-hint">ドラッグで360度回転</div>
+
+        <div id="studio-angle-bar" class="studio-angle-bar" role="tablist" aria-label="改造部位・視点切替">
+          <button type="button" class="studio-angle-btn is-active" data-studio-tab="body">
+            <span class="angle-code">BODY</span>
+            <span class="angle-jp">塗装</span>
+          </button>
+          <button type="button" class="studio-angle-btn" data-studio-tab="front">
+            <span class="angle-code">FRONT</span>
+            <span class="angle-jp">正面</span>
+          </button>
+          <button type="button" class="studio-angle-btn" data-studio-tab="side">
+            <span class="angle-code">SIDE</span>
+            <span class="angle-jp">車輪</span>
+          </button>
+          <button type="button" class="studio-angle-btn" data-studio-tab="back">
+            <span class="angle-code">BACK</span>
+            <span class="angle-jp">後部</span>
+          </button>
+          <button type="button" class="studio-angle-btn" data-studio-tab="other">
+            <span class="angle-code">PLATE</span>
+            <span class="angle-jp">ゼッケン</span>
+          </button>
+        </div>
+      </div>
+
+      <aside class="studio-panel" aria-label="カスタム設定パネル">
+        <div id="studio-panel-content" class="studio-panel-content"></div>
+      </aside>
+    </div>
+
+    <footer class="studio-footer">
+      <button type="button" id="btn-studio-reset" class="studio-footer-sub">初期に戻す</button>
+      <div id="studio-status-summary" class="studio-cost-summary">カスタム編集可能</div>
+      <button type="button" id="btn-studio-save" class="studio-save-btn">
+        <strong>SAVE DATA</strong>
+        <span id="studio-save-sub">この改造で決定</span>
+      </button>
+    </footer>
   </section>
 
   <!-- モーダル1：タップ式・地理ことば辞典 -->
@@ -435,6 +503,54 @@
     </div>
   </div>
 
+  <!-- モーダル4：保護者用データ引き継ぎ・復元 -->
+  <div id="modal-parent-backup" class="modal-backdrop" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true">
+      <div class="panel-header-row">
+        <h3 class="modal-title">保護者用：データ書き出し・復元</h3>
+        <button type="button" id="btn-close-parent-backup" class="pill-btn">とじる</button>
+      </div>
+      <p style="margin:0 0 10px;font-size:14px;color:#334155;">
+        家族全員のスタンプ・おみやげ・検定段位・トロッコカスタムをまとめて保存・復元できます。
+      </p>
+      <div class="inline-form-row" style="margin-bottom:10px;">
+        <button type="button" id="btn-backup-export" class="pill-btn">1. データを書き出す（下に表示）</button>
+        <button type="button" id="btn-backup-copy" class="pill-btn">2. コピーする</button>
+        <button type="button" id="btn-backup-download" class="pill-btn">ファイル保存(.json)</button>
+      </div>
+      <textarea id="parent-backup-textarea" rows="6" style="width:100%;padding:10px;border-radius:10px;border:2px solid #cbd5e1;font-family:monospace;font-size:13px;" placeholder="ここにバックアップデータが表示されます。復元するときはここに貼り付けて下のボタンを押してください。"></textarea>
+      <div class="result-action-row">
+        <button type="button" id="btn-backup-import" class="primary-launch-btn">貼り付けたデータから復元する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル5：保護者暗証番号 -->
+  <div id="modal-pin" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="panel-header-row">
+        <h3 class="modal-title">保護者用 暗証番号（7桁）</h3>
+        <button type="button" id="btn-close-pin" class="pill-btn">とじる</button>
+      </div>
+      <div id="pin-display" style="margin:12px 0;padding:12px;border-radius:10px;background:#0f2942;color:#ffca28;font-size:28px;font-weight:bold;letter-spacing:0.25em;text-align:center;">-------</div>
+      <p id="pin-error" style="margin:0 0 10px;color:#dc2626;font-weight:bold;text-align:center;" hidden>暗証番号が違います。</p>
+      <div id="pin-keypad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+        <button type="button" class="pill-btn" data-pin="1">1</button>
+        <button type="button" class="pill-btn" data-pin="2">2</button>
+        <button type="button" class="pill-btn" data-pin="3">3</button>
+        <button type="button" class="pill-btn" data-pin="4">4</button>
+        <button type="button" class="pill-btn" data-pin="5">5</button>
+        <button type="button" class="pill-btn" data-pin="6">6</button>
+        <button type="button" class="pill-btn" data-pin="7">7</button>
+        <button type="button" class="pill-btn" data-pin="8">8</button>
+        <button type="button" class="pill-btn" data-pin="9">9</button>
+        <button type="button" class="pill-btn" data-pin="C">全消し</button>
+        <button type="button" class="pill-btn" data-pin="0">0</button>
+        <button type="button" class="pill-btn" data-pin="BS">消す</button>
+      </div>
+    </div>
+  </div>
+
   <!-- トースト通知 -->
   <div id="toast-banner" class="toast-banner" hidden></div>
 
@@ -450,6 +566,7 @@
   <script src="./js/passport.js"></script>
   <script src="./js/share.js"></script>
   <script src="./js/exam.js"></script>
+  <script src="./js/garage.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>
